@@ -1,88 +1,95 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Card } from '@/components/ui'
+import { BarsChart, TrendChart } from '@/components/charts'
+import { Card, Empty, Loading, Page, PageHeader, RANGE_OPTIONS, SectionTitle, Segmented } from '@/components/ui'
 import { api } from '@/lib/api'
+import { cn, formatDuration, titleCase } from '@/lib/utils'
 
 export function ProgressPage() {
   const [range, setRange] = useState('30d')
-  const { data } = useQuery({
+  const { data, isPlaceholderData } = useQuery({
     queryKey: ['progress', range],
     queryFn: () => api.get<Record<string, unknown>>(`/api/analytics/progress?range=${range}`),
+    placeholderData: keepPreviousData,
   })
-  if (!data) return <div className="p-6 text-muted">Loading…</div>
-  const body = data.body as { weight: { date: string; weight: number }[]; measurements: { date: string; waist: number }[] }
+  if (!data) return <Loading />
+  const body = data.body as { weight: { date: string; weight: number }[] }
   const training = data.training as { volume: object[]; frequency: object[]; sets_per_muscle: { muscle: string; sets: number }[] }
   const cardio = data.cardio as object[]
   const nutrition = data.nutrition as object[]
+  const unit = data.weight_unit as string
+  const muscles = training.sets_per_muscle || []
+  const mostSets = Math.max(1, ...muscles.map((m) => m.sets))
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 lg:px-8">
-      <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Progress</h1>
-        <div className="flex gap-1">
-          {['7d', '30d', '3m', '6m', '1y', 'all'].map((r) => (
-            <button key={r} className={`rounded-full px-3 py-1 text-xs uppercase ${range === r ? 'bg-accent text-bg' : 'text-muted'}`} onClick={() => setRange(r)}>{r}</button>
-          ))}
-        </div>
+    <Page className="max-w-6xl">
+      <PageHeader title="Progress" />
+      <Segmented label="Date range" options={RANGE_OPTIONS} value={range} onChange={setRange} className="mb-4 sm:w-fit" />
+      <div className={cn('grid gap-4 transition-opacity lg:grid-cols-2', isPlaceholderData && 'opacity-60')}>
+        <Card>
+          <SectionTitle>Training volume</SectionTitle>
+          {training.volume?.length ? (
+            <BarsChart data={training.volume} x="date" y="volume" label="Training volume by session" unit={unit} />
+          ) : (
+            <Empty>Finish a strength workout to see volume.</Empty>
+          )}
+        </Card>
+        <Card>
+          <SectionTitle>Weight</SectionTitle>
+          {body.weight?.length ? (
+            <TrendChart data={body.weight} x="date" y="weight" label="Body weight by date" unit={unit} />
+          ) : (
+            <Empty>Log your weight to see the trend.</Empty>
+          )}
+        </Card>
+        <Card className="lg:row-span-2">
+          <SectionTitle>Sets per muscle</SectionTitle>
+          {muscles.length === 0 && <Empty>No sets in this range.</Empty>}
+          <ul className="space-y-3.5">
+            {muscles.map((m) => (
+              <li key={m.muscle} className="text-sm">
+                <div className="mb-1.5 flex justify-between gap-4">
+                  <span>{titleCase(m.muscle)}</span>
+                  <span className="tabular font-medium">{m.sets}</span>
+                </div>
+                <div className="h-1.5" aria-hidden="true">
+                  <div className="h-full rounded-r-full bg-data" style={{ width: `${(m.sets / mostSets) * 100}%` }} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Card>
+        <Card>
+          <SectionTitle>Workouts per week</SectionTitle>
+          {training.frequency?.length ? (
+            <BarsChart data={training.frequency} x="week" y="count" label="Workouts by week" format={(v) => `${v} ${v === 1 ? 'workout' : 'workouts'}`} />
+          ) : (
+            <Empty>No workouts in this range.</Empty>
+          )}
+        </Card>
+        <Card>
+          <SectionTitle>Calories</SectionTitle>
+          {nutrition?.length ? (
+            <TrendChart data={nutrition} x="date" y="calories" label="Calories by day" unit="kcal" />
+          ) : (
+            <Empty>No food logged in this range.</Empty>
+          )}
+        </Card>
+        <Card className="lg:col-span-2">
+          <SectionTitle>Cardio minutes per week</SectionTitle>
+          {cardio?.length ? (
+            <BarsChart
+              data={(cardio as { week: string; duration: number }[]).map((c) => ({ week: c.week, minutes: c.duration / 60 }))}
+              x="week"
+              y="minutes"
+              label="Cardio by week"
+              format={(v) => formatDuration(v * 60)}
+            />
+          ) : (
+            <Empty>No cardio in this range.</Empty>
+          )}
+        </Card>
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <h2 className="mb-2 font-medium">Weight</h2>
-          {body.weight?.length ? <Mini data={body.weight} x="date" y="weight" /> : <p className="text-sm text-muted">No data yet.</p>}
-        </Card>
-        <Card>
-          <h2 className="mb-2 font-medium">Training volume</h2>
-          {training.volume?.length ? <MiniBar data={training.volume} x="date" y="volume" /> : <p className="text-sm text-muted">No data yet.</p>}
-        </Card>
-        <Card>
-          <h2 className="mb-2 font-medium">Workout frequency</h2>
-          {training.frequency?.length ? <MiniBar data={training.frequency} x="week" y="count" /> : <p className="text-sm text-muted">No data yet.</p>}
-        </Card>
-        <Card>
-          <h2 className="mb-2 font-medium">Sets per muscle</h2>
-          <ul className="text-sm">{training.sets_per_muscle?.map((m) => <li key={m.muscle} className="flex justify-between"><span>{m.muscle}</span><span className="tabular">{m.sets}</span></li>)}</ul>
-        </Card>
-        <Card>
-          <h2 className="mb-2 font-medium">Cardio</h2>
-          {cardio?.length ? <MiniBar data={cardio} x="week" y="duration" /> : <p className="text-sm text-muted">No cardio logged.</p>}
-        </Card>
-        <Card>
-          <h2 className="mb-2 font-medium">Nutrition calories</h2>
-          {nutrition?.length ? <Mini data={nutrition} x="date" y="calories" /> : <p className="text-sm text-muted">No nutrition logged.</p>}
-        </Card>
-      </div>
-    </div>
-  )
-}
-
-function Mini({ data, x, y }: { data: object[]; x: string; y: string }) {
-  return (
-    <div className="h-40">
-      <ResponsiveContainer>
-        <AreaChart data={data}>
-          <CartesianGrid stroke="#2a3440" vertical={false} />
-          <XAxis dataKey={x} hide />
-          <YAxis tick={{ fill: '#8b97a4', fontSize: 10 }} />
-          <Tooltip contentStyle={{ background: '#171d24', border: '1px solid #2a3440' }} />
-          <Area type="monotone" dataKey={y} stroke="#3d9d8f" fill="#3d9d8f33" />
-        </AreaChart>
-      </ResponsiveContainer>
-    </div>
-  )
-}
-
-function MiniBar({ data, x, y }: { data: object[]; x: string; y: string }) {
-  return (
-    <div className="h-40">
-      <ResponsiveContainer>
-        <BarChart data={data}>
-          <XAxis dataKey={x} hide />
-          <YAxis tick={{ fill: '#8b97a4', fontSize: 10 }} />
-          <Tooltip contentStyle={{ background: '#171d24', border: '1px solid #2a3440' }} />
-          <Bar dataKey={y} fill="#3d9d8f" />
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
+    </Page>
   )
 }

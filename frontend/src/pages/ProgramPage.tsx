@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
-import { Button, Card, Select } from '@/components/ui'
+import { ChevronRight, Plus, Trash2, X } from 'lucide-react'
+import { Badge, Button, Card, Empty, IconButton, Page, PageHeader, SectionTitle, Select } from '@/components/ui'
 import { api } from '@/lib/api'
-import { WEEKDAYS_FULL, programWorkoutTitle } from '@/lib/utils'
+import { WEEKDAYS, WEEKDAYS_FULL, cn, programWorkoutTitle, withoutWeekday } from '@/lib/utils'
 import type { WorkoutTemplate } from '@/types'
 
 type ProgramWorkout = {
@@ -106,140 +107,132 @@ export function ProgramPage() {
     }
   }
 
+  const today = (new Date().getDay() + 6) % 7
+
   return (
-    <div className="mx-auto max-w-4xl px-4 py-6 lg:px-8">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Program</h1>
-        <div className="flex flex-wrap gap-2">
-          {active && (
-            <Button
-              variant="danger"
-              disabled={deletingId === active.id}
-              onClick={() => void remove(active)}
-            >
-              Delete program
-            </Button>
-          )}
-          {!active && <Button variant="secondary" onClick={() => void createBlank()}>New program</Button>}
-          <Button onClick={() => void generate()}>Generate program</Button>
-        </div>
-      </div>
+    <Page className="max-w-4xl">
+      <PageHeader title="Program">
+        {!active && <Button variant="secondary" onClick={() => void createBlank()}>New program</Button>}
+        <Button variant={active ? 'secondary' : 'primary'} onClick={() => void generate()}>Generate program</Button>
+      </PageHeader>
       {active ? (
-        <Card className="mb-6">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-medium">{active.name}</h2>
-              <p className="mt-1 text-sm text-muted">{active.notes}</p>
+        <Card className="mb-8 p-0 sm:p-0">
+          <div className="flex items-start justify-between gap-3 p-4 sm:p-5">
+            <div className="min-w-0">
+              <h2 className="text-lg font-semibold tracking-[-0.02em]">{active.name}</h2>
+              {active.notes && <p className="mt-1 text-sm leading-relaxed text-muted">{active.notes}</p>}
             </div>
-            <Button
-              size="sm"
-              variant="danger"
+            <IconButton
+              label={`Delete ${active.name}`}
+              className="-mt-1.5 -mr-1.5 hover:text-danger"
               disabled={deletingId === active.id}
               onClick={() => void remove(active)}
             >
-              Delete
-            </Button>
+              <Trash2 size={17} />
+            </IconButton>
           </div>
-          <div className="mt-4 space-y-3">
+          <ul>
             {WEEKDAYS_FULL.map((day, weekday) => {
               const items = active.workouts.filter((w) => w.weekday === weekday)
               const picking = addingDay === weekday
               return (
-                <div key={day} className="rounded-lg border border-line p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-medium">{day}</h3>
-                    <Button
-                      size="sm"
-                      variant="secondary"
+                <li key={day} className="border-t border-line px-4 py-2 sm:px-5">
+                  <div className="flex min-h-12 items-center gap-3">
+                    <span className={cn('w-10 shrink-0 text-sm text-muted', weekday === today && 'font-semibold text-ink')}>{WEEKDAYS[weekday]}</span>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      {items.map((w) => (
+                        <div key={w.id} className="flex items-center gap-1">
+                          <Link
+                            to={`/workouts/${w.template_id}`}
+                            className="flex h-11 min-w-0 flex-1 items-center justify-between gap-2 rounded-control bg-bg-overlay px-3 text-sm font-medium hover:opacity-85"
+                          >
+                            <span className="truncate">{withoutWeekday(programWorkoutTitle(w))}</span>
+                            <ChevronRight size={16} className="shrink-0 text-muted" />
+                          </Link>
+                          <IconButton
+                            label={`Remove ${programWorkoutTitle(w)} from ${day}`}
+                            onClick={() => void persist(active, active.workouts.filter((item) => item.id !== w.id))}
+                          >
+                            <X size={17} />
+                          </IconButton>
+                        </div>
+                      ))}
+                      {items.length === 0 && <span className="text-sm text-muted">Rest</span>}
+                    </div>
+                    <IconButton
+                      label={picking ? 'Cancel' : `Add workout to ${day}`}
+                      aria-expanded={picking}
+                      className="-mr-2 self-start"
                       onClick={() => {
                         setAddingDay(picking ? null : weekday)
                         setAddTemplateId('')
                       }}
                     >
-                      {picking ? 'Cancel' : 'Add workout'}
-                    </Button>
+                      <Plus size={18} className={cn('transition', picking && 'rotate-45')} />
+                    </IconButton>
                   </div>
-                  <div className="mt-2 space-y-2">
-                    {items.map((w) => (
-                      <div key={w.id} className="flex items-center justify-between gap-2 rounded-md bg-bg-overlay px-3 py-2">
-                        <Link to={`/workouts/${w.template_id}`} className="min-w-0 truncate font-medium">
-                          {programWorkoutTitle(w)}
-                        </Link>
-                        <div className="flex shrink-0 gap-2">
-                          <Button size="sm" variant="secondary" onClick={() => nav(`/workouts/${w.template_id}`)}>Edit</Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => void persist(active, active.workouts.filter((item) => item.id !== w.id))}
+                  {picking && (
+                    <div className="mt-1 mb-2 sm:ml-13">
+                      {templates.length === 0 ? (
+                        <p className="text-sm text-muted">
+                          Create a workout first, then add it to this day.{' '}
+                          <Link to="/workouts/new" className="font-medium text-ink underline underline-offset-4">New workout</Link>
+                        </p>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Select
+                            aria-label={`Workout for ${day}`}
+                            className="min-w-48 flex-1"
+                            value={addTemplateId}
+                            onChange={(e) => setAddTemplateId(e.target.value ? Number(e.target.value) : '')}
                           >
-                            Remove
+                            <option value="">Choose a workout</option>
+                            {templates.map((t) => (
+                              <option key={t.id} value={t.id}>{t.name}</option>
+                            ))}
+                          </Select>
+                          <Button disabled={addTemplateId === '' || adding} onClick={() => void addToDay(weekday)}>
+                            Add to {day}
                           </Button>
+                          <Link to="/workouts/new" className="px-2 text-sm text-muted hover:text-ink">Create new workout</Link>
                         </div>
-                      </div>
-                    ))}
-                    {items.length === 0 && !picking && <p className="text-sm text-muted">Rest day</p>}
-                    {picking && (
-                      <div className="space-y-2 rounded-md border border-line p-3">
-                        {templates.length === 0 ? (
-                          <p className="text-sm text-muted">
-                            Create a workout first (for example a Peloton ride), then add it to this day.{' '}
-                            <Link to="/workouts/new" className="text-accent">New workout</Link>
-                          </p>
-                        ) : (
-                          <>
-                            <Select
-                              value={addTemplateId}
-                              onChange={(e) => setAddTemplateId(e.target.value ? Number(e.target.value) : '')}
-                            >
-                              <option value="">Choose a workout</option>
-                              {templates.map((t) => (
-                                <option key={t.id} value={t.id}>{t.name}</option>
-                              ))}
-                            </Select>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <Button disabled={addTemplateId === '' || adding} onClick={() => void addToDay(weekday)}>
-                                Add to {day}
-                              </Button>
-                              <Link to="/workouts/new" className="text-sm text-accent">Create new workout</Link>
-                            </div>
-                          </>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
+                      )}
+                    </div>
+                  )}
+                </li>
               )
             })}
-          </div>
+          </ul>
         </Card>
       ) : (
-        <p className="text-muted">No active program. Generate one, or create a blank program and add workouts you already made.</p>
+        <Card className="mb-8">
+          <Empty>No active program. Generate one from your goal and equipment, or start blank and add workouts you already made.</Empty>
+        </Card>
       )}
       {all.length > 0 && (
-        <div>
-          <h2 className="mb-2 font-medium">All programs</h2>
-          {all.map((p) => (
-            <div key={p.id} className="mb-2 flex items-center justify-between gap-3 rounded-lg border border-line bg-bg-raised px-3 py-2">
-              <div className="min-w-0">
-                <div className="truncate text-sm">
-                  {p.name} {p.is_active ? <span className="text-muted">(active)</span> : null}
-                </div>
-                <div className="text-xs text-muted">
-                  {p.workouts.length} workout{p.workouts.length === 1 ? '' : 's'}
-                </div>
-              </div>
-              <Button
-                size="sm"
-                variant="danger"
-                disabled={deletingId === p.id}
-                onClick={() => void remove(p)}
-              >
-                Delete
-              </Button>
-            </div>
-          ))}
-        </div>
+        <>
+          <SectionTitle>All programs</SectionTitle>
+          <Card className="py-1 sm:py-1">
+            <ul className="divide-y divide-line">
+              {all.map((p) => (
+                <li key={p.id} className="flex min-h-14 items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 text-sm font-medium">
+                      <span className="truncate">{p.name}</span> {p.is_active && <Badge tone="good">Active</Badge>}
+                    </div>
+                    <div className="text-[13px] text-muted">
+                      {p.workouts.length} workout{p.workouts.length === 1 ? '' : 's'}
+                    </div>
+                  </div>
+                  <IconButton label={`Delete ${p.name}`} className="-mr-2 hover:text-danger" disabled={deletingId === p.id} onClick={() => void remove(p)}>
+                    <Trash2 size={17} />
+                  </IconButton>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </>
       )}
-    </div>
+    </Page>
   )
 }

@@ -173,3 +173,11 @@ export const EQUIPMENT = [
 ]
 
 export const EXERCISE_TYPES = ['strength', 'bodyweight', 'cardio', 'timed', 'distance'] as const
+
+export type CalendarItem = {
+  date: string
+  name: string
+  status: string
+  session_id: number | null
+  kind: string
+}

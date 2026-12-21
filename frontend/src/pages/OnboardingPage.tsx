@@ -1,11 +1,13 @@
 import { useState } from 'react'
+import { Check } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Field, Input, Textarea } from '@/components/ui'
+import { Button, Chip, ErrorNote, Field, Input, Segmented, Select, Textarea } from '@/components/ui'
 import { useAuth } from '@/hooks/useAuth'
 import { api } from '@/lib/api'
-import { WEEKDAYS_FULL } from '@/lib/utils'
+import { WEEKDAYS_FULL, cn } from '@/lib/utils'
 import { EQUIPMENT, EXPERIENCE, GOALS } from '@/types'
 
+const STEPS = ['About you', 'Your goal', 'How you train']
 const LOCATIONS = ['Gym', 'Home', 'Outdoor', 'Peloton / stationary bike']
 
 export function OnboardingPage() {
@@ -67,11 +69,16 @@ export function OnboardingPage() {
   }
 
   return (
-    <div className="mx-auto max-w-xl px-4 py-8 lg:px-8">
-      <p className="text-xs uppercase tracking-wide text-muted">Onboarding {step + 1} / 3</p>
-      <h1 className="mb-6 mt-1 text-2xl font-semibold">Set up your log</h1>
+    <div className="mx-auto max-w-xl px-4 pt-6 pb-10 lg:px-8 lg:pt-12">
+      <div className="mb-8 grid grid-cols-3 gap-1.5" aria-hidden="true">
+        {STEPS.map((title, i) => (
+          <span key={title} className={cn('h-1 rounded-full', i <= step ? 'bg-ink' : 'bg-line-strong')} />
+        ))}
+      </div>
+      <p className="eyebrow">Step {step + 1} of 3</p>
+      <h1 className="mt-2 mb-8 text-[2rem] leading-none font-semibold tracking-[-0.03em]">{STEPS[step]}</h1>
       {step === 0 && (
-        <div className="space-y-4">
+        <div className="space-y-5">
           <Field label="Name">
             <Input value={name} onChange={(e) => setName(e.target.value)} />
           </Field>
@@ -79,25 +86,25 @@ export function OnboardingPage() {
             <Input type="date" value={dob} onChange={(e) => setDob(e.target.value)} />
           </Field>
           <Field label="Sex (optional)">
-            <select className="h-11 w-full rounded-lg border border-line bg-bg-raised px-3" value={sex} onChange={(e) => setSex(e.target.value)}>
+            <Select value={sex} onChange={(e) => setSex(e.target.value)}>
               <option value="">Prefer not to say</option>
               <option value="male">Male</option>
               <option value="female">Female</option>
               <option value="other">Other</option>
-            </select>
+            </Select>
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Weight unit">
-              <select className="h-11 w-full rounded-lg border border-line bg-bg-raised px-3" value={weightUnit} onChange={(e) => setWeightUnit(e.target.value)}>
+              <Select value={weightUnit} onChange={(e) => setWeightUnit(e.target.value)}>
                 <option value="lb">lb</option>
                 <option value="kg">kg</option>
-              </select>
+              </Select>
             </Field>
             <Field label="Length unit">
-              <select className="h-11 w-full rounded-lg border border-line bg-bg-raised px-3" value={lengthUnit} onChange={(e) => setLengthUnit(e.target.value)}>
+              <Select value={lengthUnit} onChange={(e) => setLengthUnit(e.target.value)}>
                 <option value="in">inches</option>
                 <option value="cm">cm</option>
-              </select>
+              </Select>
             </Field>
           </div>
           <Field label={`Height (${lengthUnit})`}>
@@ -112,17 +119,22 @@ export function OnboardingPage() {
         </div>
       )}
       {step === 1 && (
-        <div className="space-y-4">
-          <Field label="Primary goal">
+        <div className="space-y-5">
+          <Field group label="Primary goal">
             <div className="grid grid-cols-1 gap-2">
               {GOALS.map((g) => (
                 <button
                   key={g.id}
                   type="button"
+                  aria-pressed={goal === g.id}
                   onClick={() => setGoal(g.id)}
-                  className={`rounded-lg border px-3 py-3 text-left ${goal === g.id ? 'border-accent bg-accent/10' : 'border-line'}`}
+                  className={cn(
+                    'flex h-13 items-center justify-between rounded-control border border-line-strong bg-bg-raised px-4 text-left text-[15px] text-ink-2 transition hover:bg-bg-overlay',
+                    goal === g.id && 'border-ink font-medium text-ink ring-1 ring-ink ring-inset',
+                  )}
                 >
                   {g.label}
+                  {goal === g.id && <Check size={18} />}
                 </button>
               ))}
             </div>
@@ -130,81 +142,69 @@ export function OnboardingPage() {
           <Field label={`Target weight (${weightUnit}, optional)`}>
             <Input inputMode="decimal" value={targetWeight} onChange={(e) => setTargetWeight(e.target.value)} />
           </Field>
-          <Field label="Training experience">
-            <div className="flex gap-2">
-              {EXPERIENCE.map((x) => (
-                <button
-                  key={x.id}
-                  type="button"
-                  onClick={() => setExperience(x.id)}
-                  className={`flex-1 rounded-lg border py-3 ${experience === x.id ? 'border-accent bg-accent/10' : 'border-line'}`}
-                >
-                  {x.label}
-                </button>
-              ))}
-            </div>
+          <Field group label="Training experience">
+            <Segmented label="Training experience" options={EXPERIENCE} value={experience} onChange={setExperience} />
           </Field>
         </div>
       )}
       {step === 2 && (
-        <div className="space-y-4">
+        <div className="space-y-5">
           <Field label="Days per week">
             <Input type="number" min={1} max={7} value={days} onChange={(e) => setDays(Number(e.target.value))} />
           </Field>
-          <Field label="Preferred training days">
+          <Field group label="Preferred training days">
             <div className="flex flex-wrap gap-2">
               {WEEKDAYS_FULL.map((d, i) => (
-                <button
+                <Chip
                   key={d}
-                  type="button"
+                  selected={preferred.includes(i)}
                   onClick={() => setPreferred(preferred.includes(i) ? preferred.filter((x) => x !== i) : [...preferred, i])}
-                  className={`rounded-full border px-3 py-2 text-sm ${preferred.includes(i) ? 'border-accent bg-accent/10' : 'border-line'}`}
                 >
                   {d.slice(0, 3)}
-                </button>
+                </Chip>
               ))}
             </div>
           </Field>
           <Field label="Typical workout duration (minutes)">
             <Input type="number" value={duration} onChange={(e) => setDuration(Number(e.target.value))} />
           </Field>
-          <Field label="Locations">
+          <Field group label="Locations">
             <div className="flex flex-wrap gap-2">
               {LOCATIONS.map((x) => (
-                <button key={x} type="button" onClick={() => toggle(locations, x, setLocations)} className={`rounded-full border px-3 py-2 text-sm ${locations.includes(x) ? 'border-accent bg-accent/10' : 'border-line'}`}>
+                <Chip key={x} selected={locations.includes(x)} onClick={() => toggle(locations, x, setLocations)}>
                   {x}
-                </button>
+                </Chip>
               ))}
             </div>
           </Field>
-          <Field label="Equipment">
+          <Field group label="Equipment">
             <div className="flex flex-wrap gap-2">
               {EQUIPMENT.map((x) => (
-                <button key={x} type="button" onClick={() => toggle(equipment, x, setEquipment)} className={`rounded-full border px-3 py-2 text-sm ${equipment.includes(x) ? 'border-accent bg-accent/10' : 'border-line'}`}>
+                <Chip key={x} selected={equipment.includes(x)} onClick={() => toggle(equipment, x, setEquipment)}>
                   {x}
-                </button>
+                </Chip>
               ))}
             </div>
           </Field>
           <Field label="Limitations or preferences (optional)">
             <Textarea value={limitations} onChange={(e) => setLimitations(e.target.value)} />
           </Field>
-          <p className="text-xs text-muted">This is not medical advice. You control your own training and nutrition targets.</p>
+          <p className="text-[13px] text-muted">This is not medical advice. You control your own training and nutrition targets.</p>
         </div>
       )}
-      {error && <p className="mt-3 text-sm text-danger">{error}</p>}
-      <div className="mt-6 flex gap-3">
+      {error && <div className="mt-4"><ErrorNote>{error}</ErrorNote></div>}
+      <div className="mt-8 flex gap-3">
         {step > 0 && (
-          <Button variant="secondary" onClick={() => setStep(step - 1)}>
+          <Button size="lg" variant="secondary" onClick={() => setStep(step - 1)}>
             Back
           </Button>
         )}
         {step < 2 ? (
-          <Button className="flex-1" onClick={() => setStep(step + 1)}>
+          <Button size="lg" className="flex-1" onClick={() => setStep(step + 1)}>
             Continue
           </Button>
         ) : (
-          <Button className="flex-1" onClick={() => void finish()}>
+          <Button size="lg" className="flex-1" onClick={() => void finish()}>
             Save and continue
           </Button>
         )}
