@@ -54,9 +54,9 @@ export function BodyPage() {
   return (
     <Page>
       <PageHeader title="Body" />
-      <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr]">
+      <div className="grid gap-4 md:grid-cols-[1.5fr_1fr]">
         <Card>
-          <div className="mb-6 grid grid-cols-3 gap-4">
+          <div className="mb-6 grid grid-cols-3 gap-4 md:max-lg:flex md:max-lg:justify-between">
             <Metric label="Current" value={formatNumber(latest?.weight)} unit={unit} />
             <Metric label="7-day avg" value={formatNumber(stats?.avg_7d)} unit={stats?.avg_7d != null ? unit : undefined} />
             <Metric label="30 days" value={formatSigned(stats?.trend_30d)} unit={stats?.trend_30d != null ? unit : undefined} />

@@ -107,7 +107,7 @@ export function GymPage() {
   const elapsed = elapsedSeconds(session.started_at, now)
 
   return (
-    <div className={cn('mx-auto min-h-svh max-w-2xl bg-bg', resting ? 'pb-60 sm:pb-40' : 'pb-36 sm:pb-12')}>
+    <div className={cn('mx-auto min-h-svh max-w-2xl bg-bg md:max-w-3xl lg:max-w-6xl', resting ? 'pb-60 sm:pb-40' : 'pb-36 sm:pb-12')}>
       <header
         className="sticky top-(--safe-top) z-20 border-b border-line bg-bg"
         style={{
@@ -135,7 +135,7 @@ export function GymPage() {
         {sets.length > 0 && <ProgressBar label="Sets completed" percent={(doneSets / sets.length) * 100} className="-mb-px h-0.5 rounded-none" />}
       </header>
 
-      <div className="space-y-4 px-4 py-4">
+      <div className="grid gap-4 px-4 py-4 lg:grid-cols-2 lg:items-start">
         {session.exercises.map((ex) => (
           <ExerciseBlock
             key={ex.id}
@@ -177,7 +177,7 @@ export function GymPage() {
             }
           />
         ))}
-        <Button variant="secondary" className="w-full" onClick={() => setPicker({ mode: 'add' })}>
+        <Button variant="secondary" className="w-full lg:col-span-2" onClick={() => setPicker({ mode: 'add' })}>
           <Plus size={16} /> Add exercise
         </Button>
       </div>
@@ -190,7 +190,7 @@ export function GymPage() {
           paddingRight: 'max(1rem, env(safe-area-inset-right, 0px))',
         }}
       >
-        <div className="mx-auto max-w-2xl">
+        <div className="mx-auto max-w-2xl md:max-w-3xl">
           {resting && (
             <section aria-label="Rest timer" className="mb-3">
               <div className="flex items-end justify-between gap-3">

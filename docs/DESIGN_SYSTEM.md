@@ -50,6 +50,18 @@ Inter Variable, bundled with the app so it works offline. Weights are 400, 510
 - Touch targets are at least 44px where a thumb is likely, 48px in gym mode.
 - Fixed bars respect the safe area through `--safe-top`, `--safe-bottom`, `--nav-h`.
 
+## Screen sizes
+
+| Width | Devices | Navigation | Pages |
+| --- | --- | --- | --- |
+| Under 736px | Phone, narrow iPad Split View | Bottom tabs | One column |
+| `md`, 736px | iPad in portrait, phone in landscape | Icon rail | Two columns |
+| `lg`, 1024px | iPad in landscape, 13-inch iPad, desktop | Full sidebar | Two columns, gym mode too |
+
+- `md` is 736px here, not Tailwind's 768px, so it includes the iPad mini.
+- Inputs are 16px on touch screens. Anything smaller makes Safari zoom in on focus.
+- `--side-w` and `--nav-h` hold the space navigation takes. Use them, not fixed numbers.
+
 ## Charts
 
 - One hue, one axis, no legend, because each chart has one series.

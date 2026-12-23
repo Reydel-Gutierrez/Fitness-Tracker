@@ -21,7 +21,7 @@ const back = 'mb-5 inline-flex h-9 items-center gap-1.5 text-sm text-muted hover
 export function ExercisesPage() {
   const nav = useNavigate()
   return (
-    <Page className="flex h-[calc(100svh-var(--nav-h)-var(--safe-top))] max-w-4xl flex-col pb-0 lg:pb-0">
+    <Page className="flex h-[calc(100svh-var(--nav-h)-var(--safe-top))] max-w-4xl flex-col pb-0">
       <PageHeader title="Exercises">
         <Button variant="secondary" size="sm" onClick={() => nav('/exercises/new')}>
           <Plus size={16} /> New exercise
@@ -103,7 +103,7 @@ export function ExerciseDetailPage() {
     <Page>
       <Link to="/exercises" className={back}><ArrowLeft size={16} /> Exercises</Link>
       <PageHeader title={data.name} eyebrow={facts.join(' · ')} />
-      <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr] lg:items-start">
+      <div className="grid gap-4 md:grid-cols-[1.3fr_1fr] md:items-start">
         <div>
           <ExerciseImage src={current} alt={data.name} variant="hero" />
           {images.length > 1 && (
@@ -145,7 +145,7 @@ export function ExerciseDetailPage() {
           </Card>
         </div>
         {(data.instructions || []).length > 0 && (
-          <Card className="lg:col-span-2">
+          <Card className="md:col-span-2">
             <SectionTitle>How to do it</SectionTitle>
             <ol className="max-w-prose space-y-3 text-[15px] leading-relaxed text-ink-2">
               {data.instructions.map((line, i) => (

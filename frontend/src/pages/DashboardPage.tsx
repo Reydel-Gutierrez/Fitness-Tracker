@@ -62,7 +62,7 @@ export function DashboardPage() {
       </Card>
 
       <Segmented label="Date range" options={RANGE_OPTIONS} value={range} onChange={setRange} className="mt-8 mb-4 sm:w-fit" />
-      <div className={cn('grid gap-4 transition-opacity lg:grid-cols-2', isPlaceholderData && 'opacity-60')}>
+      <div className={cn('grid gap-4 transition-opacity md:grid-cols-2', isPlaceholderData && 'opacity-60')}>
         <Card>
           <SectionTitle>Weight</SectionTitle>
           {weight.length ? (
