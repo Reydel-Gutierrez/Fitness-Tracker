@@ -94,10 +94,10 @@ export function NutritionPage() {
         </div>
       </Card>
 
-      <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+      <div className="grid gap-4 md:grid-cols-2 md:items-start">
         <Card>
           <SectionTitle>Log food</SectionTitle>
-          <Segmented label="Meal" options={MEALS} value={meal} onChange={setMeal} />
+          <Segmented label="Meal" options={MEALS} value={meal} onChange={setMeal} className="md:max-lg:[&>button]:px-1.5" />
           {foods.length > 0 && (
             <div className="mt-4">
               <div className="mb-2 text-[13px] text-muted">Tap a saved food to add one serving</div>
@@ -120,7 +120,7 @@ export function NutritionPage() {
             <Field label="Food"><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
             <Field label="Servings"><Input inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} /></Field>
           </div>
-          <div className="mt-3 grid grid-cols-4 gap-2">
+          <div className="mt-3 grid grid-cols-4 gap-2 md:grid-cols-2 lg:grid-cols-4">
             <Field label="Calories"><Input inputMode="decimal" value={cal} onChange={(e) => setCal(e.target.value)} /></Field>
             <Field label="Protein"><Input inputMode="decimal" value={pro} onChange={(e) => setPro(e.target.value)} /></Field>
             <Field label="Carbs"><Input inputMode="decimal" value={carb} onChange={(e) => setCarb(e.target.value)} /></Field>
@@ -147,9 +147,9 @@ export function NutritionPage() {
                       {entries.map((e) => (
                         <li key={e.id} className="flex min-h-13 items-center gap-3 text-sm">
                           <span className="min-w-0 flex-1 truncate">{e.name}</span>
-                          <span className="tabular shrink-0 text-right">
+                          <span className="tabular flex shrink-0 gap-3 text-right md:max-lg:flex-col md:max-lg:gap-0">
                             <span className="font-medium">{formatNumber(e.calories, 0)}</span>
-                            <span className="ml-3 text-muted">{formatNumber(e.protein_g, 0)} g protein</span>
+                            <span className="text-muted md:max-lg:text-[13px]">{formatNumber(e.protein_g, 0)} g protein</span>
                           </span>
                           <IconButton
                             label={`Delete ${e.name}`}
@@ -168,7 +168,7 @@ export function NutritionPage() {
           </Card>
           <Card>
             <SectionTitle>Daily targets</SectionTitle>
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-4 gap-2 md:grid-cols-2 lg:grid-cols-4">
               {([{ key: 'calories', label: 'Calories' }, ...MACROS] as const).map(({ key, label }) => (
                 <Field key={key} label={label}>
                   <Input inputMode="decimal" value={targets[key]} onChange={(e) => setTargets({ ...targets, [key]: e.target.value })} />

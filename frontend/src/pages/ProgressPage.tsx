@@ -25,7 +25,7 @@ export function ProgressPage() {
     <Page className="max-w-6xl">
       <PageHeader title="Progress" />
       <Segmented label="Date range" options={RANGE_OPTIONS} value={range} onChange={setRange} className="mb-4 sm:w-fit" />
-      <div className={cn('grid gap-4 transition-opacity lg:grid-cols-2', isPlaceholderData && 'opacity-60')}>
+      <div className={cn('grid gap-4 transition-opacity md:grid-cols-2', isPlaceholderData && 'opacity-60')}>
         <Card>
           <SectionTitle>Training volume</SectionTitle>
           {training.volume?.length ? (
@@ -42,7 +42,7 @@ export function ProgressPage() {
             <Empty>Log your weight to see the trend.</Empty>
           )}
         </Card>
-        <Card className="lg:row-span-2">
+        <Card className="md:row-span-2">
           <SectionTitle>Sets per muscle</SectionTitle>
           {muscles.length === 0 && <Empty>No sets in this range.</Empty>}
           <ul className="space-y-3.5">
@@ -75,7 +75,7 @@ export function ProgressPage() {
             <Empty>No food logged in this range.</Empty>
           )}
         </Card>
-        <Card className="lg:col-span-2">
+        <Card className="md:col-span-2">
           <SectionTitle>Cardio minutes per week</SectionTitle>
           {cardio?.length ? (
             <BarsChart

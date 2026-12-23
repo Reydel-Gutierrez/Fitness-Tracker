@@ -32,7 +32,7 @@ const goals = { to: '/goals', label: 'Goals', icon: Flag }
 const reports = { to: '/reports', label: 'Reports', icon: Activity }
 const settings = { to: '/settings', label: 'Settings', icon: Settings }
 
-const desktopNav = [
+const sideNav = [
   { title: null, items: [dashboard, today] },
   { title: 'Train', items: [workouts, program, exercises] },
   { title: 'Track', items: [nutrition, body, progress, goals, reports] },
@@ -42,8 +42,9 @@ const moreNav = [dashboard, program, exercises, body, goals, reports, settings]
 
 const sideLink = ({ isActive }: { isActive: boolean }) =>
   cn(
-    'flex h-9 items-center gap-3 rounded-control px-2.5 text-sm text-muted transition hover:bg-bg-overlay hover:text-ink',
-    isActive && 'bg-bg-overlay font-medium text-ink',
+    'flex h-13 flex-col items-center justify-center gap-1 rounded-control text-[11px] font-medium text-muted transition hover:bg-bg-overlay hover:text-ink',
+    'lg:h-9 lg:flex-row lg:justify-start lg:gap-3 lg:px-2.5 lg:text-sm lg:font-normal lg:pointer-coarse:h-11',
+    isActive && 'bg-bg-overlay text-ink lg:font-medium',
   )
 
 const tab = (active: boolean) =>
@@ -68,15 +69,15 @@ export function AppShell() {
       {/* iOS draws white status text over the app, so this strip stays dark in both themes. */}
       <div className="fixed inset-x-0 top-0 z-40 h-(--safe-top) bg-[#08090a]" aria-hidden="true" />
       {!bare && (
-        <aside className="fixed inset-y-0 left-0 hidden w-60 flex-col border-r border-line bg-bg-raised lg:flex">
-          <Link to="/" className="flex items-center gap-2.5 px-5 pt-6 pb-5 text-[15px] font-semibold tracking-[-0.01em]">
+        <aside className="fixed inset-y-0 left-0 hidden w-(--side-w) flex-col border-r border-line bg-bg-raised pt-(--safe-top) pb-(--safe-bottom) pl-(--safe-left) md:flex">
+          <Link to="/" className="flex items-center justify-center gap-2.5 pt-5 pb-4 text-[15px] font-semibold tracking-[-0.01em] lg:justify-start lg:px-5 lg:pt-6 lg:pb-5">
             <Logo />
-            Fitness Tracker
+            <span className="sr-only lg:not-sr-only">Fitness Tracker</span>
           </Link>
-          <nav aria-label="Main" className="flex-1 space-y-5 overflow-y-auto px-3">
-            {desktopNav.map((group, i) => (
+          <nav aria-label="Main" className="no-scrollbar flex-1 space-y-2 overflow-y-auto px-2 lg:space-y-5 lg:px-3">
+            {sideNav.map((group, i) => (
               <div key={i} className="space-y-0.5">
-                {group.title && <div className="eyebrow px-2.5 pb-1.5">{group.title}</div>}
+                {group.title && <div className="eyebrow hidden px-2.5 pb-1.5 lg:block">{group.title}</div>}
                 {group.items.map((item) => (
                   <NavLink key={item.to} to={item.to} end={item.to === '/'} className={sideLink}>
                     <item.icon size={17} strokeWidth={1.75} />
@@ -86,22 +87,22 @@ export function AppShell() {
               </div>
             ))}
           </nav>
-          <div className="border-t border-line p-3">
+          <div className="border-t border-line p-2 lg:p-3">
             <NavLink to="/settings" className={sideLink}>
               <Settings size={17} strokeWidth={1.75} />
-              <span className="min-w-0 flex-1 truncate">{profile.user.name}</span>
-              <span className="sr-only">Settings</span>
+              <span className="hidden min-w-0 flex-1 truncate lg:block">{profile.user.name}</span>
+              <span className="lg:sr-only">Settings</span>
             </NavLink>
           </div>
         </aside>
       )}
-      <main className={cn('pt-(--safe-top)', !bare && 'pb-(--nav-h) lg:pl-60')}>
+      <main className={cn('pt-(--safe-top)', !bare && 'pb-(--nav-h) md:pl-(--side-w)')}>
         <Outlet />
       </main>
       {!bare && (
         <nav
           aria-label="Main"
-          className="fixed inset-x-0 bottom-0 z-30 grid h-(--nav-h) grid-cols-5 items-start border-t border-line bg-bg-raised pb-(--safe-bottom) lg:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 grid h-(--nav-h) grid-cols-5 items-start border-t border-line bg-bg-raised pb-(--safe-bottom) md:hidden"
         >
           {mobileNav.map((item) => (
             <NavLink key={item.to} to={item.to} className={({ isActive }) => tab(isActive)}>

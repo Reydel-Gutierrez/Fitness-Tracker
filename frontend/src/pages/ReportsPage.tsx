@@ -81,7 +81,7 @@ export function ReportsPage() {
   return (
     <Page className="max-w-6xl">
       <PageHeader title="Reports" eyebrow={data ? `${formatDate(data.week_start, 'MMM d')} to ${formatDate(data.week_end, 'MMM d')}` : undefined} />
-      <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr] lg:items-start">
+      <div className="grid gap-4 md:grid-cols-[1.4fr_1fr] md:items-start">
         {data ? (
           <div className="space-y-4">
             <Card className="sm:p-6">
@@ -90,7 +90,7 @@ export function ReportsPage() {
                 {[...new Set(data.sentences)].map((s) => <li key={s}>{s}</li>)}
               </ul>
             </Card>
-            <Card className="grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 sm:p-6">
+            <Card className="grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 sm:p-6 md:grid-cols-2 lg:grid-cols-3">
               <Metric label="Workouts" value={data.training.completed ?? 0} unit={data.training.scheduled ? `of ${data.training.scheduled}` : undefined} />
               <Metric
                 label="Volume"
@@ -108,7 +108,7 @@ export function ReportsPage() {
               <Metric label="7-day average" value={formatNumber(data.body.avg_7d as number)} unit={data.body.avg_7d != null ? unit : undefined} />
               <Metric label="Waist change" value={formatSigned(data.body.waist_change as number)} unit={data.body.waist_change != null ? profile?.length_unit : undefined} />
             </Card>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2">
               <Card>
                 <SectionTitle>Cardio</SectionTitle>
                 <Rows
