@@ -1,11 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useEffect, useState } from 'react'
-import { Button, Field, Input, Select, Textarea } from '@/components/ui'
+import { ArrowDown, ArrowLeft, ArrowUp, CalendarDays, CalendarPlus, Copy, Play, Plus, Trash2 } from 'lucide-react'
+import { Button, Card, Empty, Field, IconButton, Input, Page, PageHeader, SectionTitle, Select, Textarea } from '@/components/ui'
 import { api } from '@/lib/api'
-import { WEEKDAYS_FULL } from '@/lib/utils'
+import { WEEKDAYS_FULL, titleCase } from '@/lib/utils'
 import type { PrescribedSet, TemplateExercise, WorkoutTemplate, Exercise } from '@/types'
 import { ExercisePicker } from '@/features/exercises/ExercisePicker'
+import { ExerciseImage } from '@/features/exercises/ExerciseImage'
 
 export function WorkoutsPage() {
   const { data = [] } = useQuery({
@@ -57,74 +59,101 @@ export function WorkoutsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-6 lg:px-8">
-      <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Workouts</h1>
-        <Link to="/workouts/calendar" className="text-sm text-muted">Calendar</Link>
-        <Button onClick={() => nav('/workouts/new')}>New workout</Button>
-      </div>
-      <div className="space-y-2">
+    <Page className="max-w-4xl">
+      <PageHeader title="Workouts">
+        <Button variant="secondary" onClick={() => nav('/workouts/calendar')}>
+          <CalendarDays size={17} /> Calendar
+        </Button>
+        <Button onClick={() => nav('/workouts/new')}>
+          <Plus size={17} /> New workout
+        </Button>
+      </PageHeader>
+      <div className="space-y-3">
         {data.map((w) => (
-          <div key={w.id} className="rounded-xl border border-line bg-bg-raised px-4 py-3">
-            <div className="flex items-center justify-between gap-3">
-              <Link to={`/workouts/${w.id}`} className="font-medium">
-                {w.name}
-                <div className="text-xs text-muted">
-                  {w.exercises.length} exercises · {w.estimated_duration_minutes || '—'} min
+          <Card key={w.id}>
+            <Link to={`/workouts/${w.id}`} className="block">
+              <h2 className="text-xl leading-tight font-semibold tracking-[-0.025em]">{w.name}</h2>
+              <p className="tabular mt-1 text-sm text-muted">
+                {w.exercises.length} exercises · {w.estimated_duration_minutes || '—'} min
+              </p>
+              {w.exercises.length > 0 && (
+                <div className="mt-4 flex items-center gap-1.5">
+                  {w.exercises.slice(0, 5).map((ex, i) => (
+                    <ExerciseImage key={ex.id ?? i} src={ex.exercise?.thumbnail} alt="" size={48} className="h-12 w-12 rounded-control" />
+                  ))}
+                  {w.exercises.length > 5 && <span className="tabular pl-1.5 text-[13px] text-muted">+{w.exercises.length - 5}</span>}
                 </div>
-              </Link>
-              <div className="flex shrink-0 flex-wrap justify-end gap-2">
+              )}
+            </Link>
+            <div className="mt-4 flex items-center gap-2">
+              <Button
+                variant="solid"
+                className="flex-1 sm:flex-none sm:px-6"
+                onClick={() =>
+                  api.post<{ id: number }>('/api/sessions', { template_id: w.id }).then((s) => nav(`/gym/${s.id}`))
+                }
+              >
+                <Play size={15} fill="currentColor" /> Start
+              </Button>
+              {activeProgram && (
                 <Button
-                  size="sm"
-                  onClick={() =>
-                    api.post<{ id: number }>('/api/sessions', { template_id: w.id }).then((s) => nav(`/gym/${s.id}`))
-                  }
-                >
-                  Start
-                </Button>
-                {activeProgram && (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => {
-                      setAssignId(assignId === w.id ? null : w.id)
-                      setAssignDay(0)
-                    }}
-                  >
-                    Add to program
-                  </Button>
-                )}
-                <Button
-                  size="sm"
                   variant="secondary"
-                  onClick={() => api.post(`/api/workouts/${w.id}/duplicate`).then(() => qc.invalidateQueries({ queryKey: ['workouts'] }))}
+                  aria-expanded={assignId === w.id}
+                  onClick={() => {
+                    setAssignId(assignId === w.id ? null : w.id)
+                    setAssignDay(0)
+                  }}
                 >
-                  Duplicate
+                  <CalendarPlus size={16} /> Schedule
                 </Button>
-              </div>
+              )}
+              <IconButton
+                label={`Duplicate ${w.name}`}
+                className="border border-line-strong"
+                onClick={() => api.post(`/api/workouts/${w.id}/duplicate`).then(() => qc.invalidateQueries({ queryKey: ['workouts'] }))}
+              >
+                <Copy size={16} />
+              </IconButton>
             </div>
             {assignId === w.id && activeProgram && (
-              <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-line pt-3">
-                <div className="min-w-40 flex-1">
-                  <label className="mb-1 block text-xs uppercase tracking-wide text-muted">Day</label>
-                  <Select value={assignDay} onChange={(e) => setAssignDay(Number(e.target.value))}>
-                    {WEEKDAYS_FULL.map((day, i) => (
-                      <option key={day} value={i}>{day}</option>
-                    ))}
-                  </Select>
+              <div className="mt-4 flex items-end gap-2 border-t border-line pt-4">
+                <div className="min-w-0 flex-1">
+                  <Field label={`Add to ${activeProgram.name} on`}>
+                    <Select value={assignDay} onChange={(e) => setAssignDay(Number(e.target.value))}>
+                      {WEEKDAYS_FULL.map((day, i) => (
+                        <option key={day} value={i}>{day}</option>
+                      ))}
+                    </Select>
+                  </Field>
                 </div>
-                <Button disabled={assigning} onClick={() => void addToProgram()}>
-                  Add to {WEEKDAYS_FULL[assignDay]}
+                <Button variant="solid" disabled={assigning} onClick={() => void addToProgram()}>
+                  Add
                 </Button>
               </div>
             )}
-          </div>
+          </Card>
         ))}
-        {data.length === 0 && <p className="text-muted">No workouts yet. Create one or generate a program.</p>}
+        {data.length === 0 && (
+          <Card>
+            <Empty action={<Link to="/program" className="font-medium text-ink underline underline-offset-4">Generate a program</Link>}>
+              No workouts yet. Create one, or generate a program from your goal and equipment.
+            </Empty>
+          </Card>
+        )}
       </div>
-    </div>
+    </Page>
   )
 }
+
+const SET_TYPES = ['warmup', 'working', 'drop', 'failure', 'backoff']
+const SET_FIELDS = [
+  ['target_reps', 'Reps'],
+  ['min_reps', 'Min'],
+  ['max_reps', 'Max'],
+  ['target_rpe', 'RPE'],
+  ['rest_seconds', 'Rest (s)'],
+] as const
+const SET_COLUMNS = 'grid grid-cols-[minmax(4.75rem,1.6fr)_repeat(5,minmax(0,1fr))] gap-1.5'
 
 function emptySet(n: number): PrescribedSet {
   return {
@@ -194,129 +223,137 @@ export function WorkoutEditorPage() {
     nav(`/workouts/${saved.id}`)
   }
 
+  function updateExercise(idx: number, patch: Partial<TemplateExercise>) {
+    setExercises(exercises.map((ex, i) => (i === idx ? { ...ex, ...patch } : ex)))
+  }
+
+  function updateSet(idx: number, setIdx: number, patch: Partial<PrescribedSet>) {
+    updateExercise(idx, { sets: exercises[idx].sets.map((s, i) => (i === setIdx ? { ...s, ...patch } : s)) })
+  }
+
+  function move(idx: number, by: number) {
+    const next = [...exercises]
+    ;[next[idx + by], next[idx]] = [next[idx], next[idx + by]]
+    setExercises(next)
+  }
+
   return (
-    <div className="mx-auto max-w-3xl px-4 py-6 lg:px-8">
-      <h1 className="mb-4 text-2xl font-semibold">{isNew ? 'New workout' : 'Edit workout'}</h1>
-      <div className="space-y-4">
-        <Field label="Name">
-          <Input value={name} onChange={(e) => setName(e.target.value)} />
-        </Field>
-        <Field label="Estimated duration (min)">
-          <Input value={duration} onChange={(e) => setDuration(e.target.value)} />
-        </Field>
+    <Page className="max-w-3xl">
+      <Link to="/workouts" className="mb-5 inline-flex h-9 items-center gap-1.5 text-sm text-muted hover:text-ink">
+        <ArrowLeft size={16} /> Workouts
+      </Link>
+      <PageHeader title={isNew ? 'New workout' : 'Edit workout'} />
+      <Card className="space-y-4">
+        <div className="grid grid-cols-[1fr_7rem] gap-3">
+          <Field label="Name">
+            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Upper body" />
+          </Field>
+          <Field label="Minutes">
+            <Input inputMode="numeric" value={duration} onChange={(e) => setDuration(e.target.value)} />
+          </Field>
+        </div>
         <Field label="Notes">
-          <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} />
+          <Textarea className="min-h-20" value={notes} onChange={(e) => setNotes(e.target.value)} />
         </Field>
-        <div className="space-y-4">
-          {exercises.map((ex, idx) => (
-            <div key={`${ex.exercise_id}-${idx}`} className="rounded-xl border border-line bg-bg-raised p-4">
-              <div className="mb-3 flex items-center justify-between">
-                <div>
-                  <div className="font-medium">{ex.exercise?.name || `Exercise ${ex.exercise_id}`}</div>
-                  <div className="text-xs text-muted">{ex.exercise?.exercise_type}</div>
+      </Card>
+
+      <SectionTitle className="mt-8">Exercises</SectionTitle>
+      <div className="space-y-3">
+        {exercises.map((ex, idx) => {
+          const exerciseName = ex.exercise?.name || `Exercise ${ex.exercise_id}`
+          const isCardio = ['cardio', 'timed', 'distance'].includes(ex.exercise?.exercise_type || '')
+          const first = ex.sets[0] || emptySet(1)
+          return (
+            <Card key={`${ex.exercise_id}-${idx}`} className="px-3 sm:px-5">
+              <div className="mb-3 flex items-center gap-3">
+                <ExerciseImage src={ex.exercise?.thumbnail} alt="" size={44} className="h-11 w-11 shrink-0 rounded-control" />
+                <div className="min-w-0 flex-1">
+                  <div className="text-[15px] leading-tight font-semibold tracking-[-0.01em]">{exerciseName}</div>
+                  <div className="mt-0.5 text-[13px] text-muted">{titleCase(ex.exercise?.exercise_type)}</div>
                 </div>
-                <div className="flex gap-2 text-xs">
-                  <button onClick={() => setPicker(idx)}>Replace</button>
-                  <button
-                    onClick={() => setExercises(exercises.filter((_, i) => i !== idx))}
-                    className="text-danger"
-                  >
-                    Remove
-                  </button>
-                  <button disabled={idx === 0} onClick={() => {
-                    const next = [...exercises]
-                    ;[next[idx - 1], next[idx]] = [next[idx], next[idx - 1]]
-                    setExercises(next)
-                  }}>Up</button>
-                  <button disabled={idx === exercises.length - 1} onClick={() => {
-                    const next = [...exercises]
-                    ;[next[idx + 1], next[idx]] = [next[idx], next[idx + 1]]
-                    setExercises(next)
-                  }}>Down</button>
+                <div className="-mr-1 flex">
+                  <IconButton label={`Move ${exerciseName} up`} className="w-9" disabled={idx === 0} onClick={() => move(idx, -1)}><ArrowUp size={17} /></IconButton>
+                  <IconButton label={`Move ${exerciseName} down`} className="w-9" disabled={idx === exercises.length - 1} onClick={() => move(idx, 1)}><ArrowDown size={17} /></IconButton>
+                  <IconButton label={`Remove ${exerciseName}`} className="w-9 hover:text-danger" onClick={() => setExercises(exercises.filter((_, i) => i !== idx))}><Trash2 size={16} /></IconButton>
                 </div>
               </div>
-              {ex.exercise?.exercise_type === 'cardio' || ex.exercise?.exercise_type === 'timed' || ex.exercise?.exercise_type === 'distance' ? (
-                <div className="grid grid-cols-2 gap-2">
+              {isCardio ? (
+                <div className="grid grid-cols-2 gap-3">
                   <Field label="Duration (sec)">
                     <Input
+                      inputMode="numeric"
                       value={ex.sets[0]?.target_duration_seconds ?? 1200}
-                      onChange={(e) => {
-                        const next = [...exercises]
-                        next[idx] = {
-                          ...ex,
-                          sets: [{ ...(ex.sets[0] || emptySet(1)), target_duration_seconds: Number(e.target.value) }],
-                        }
-                        setExercises(next)
-                      }}
+                      onChange={(e) => updateExercise(idx, { sets: [{ ...first, target_duration_seconds: Number(e.target.value) }] })}
                     />
                   </Field>
                   <Field label="Effort">
                     <Input
                       value={ex.sets[0]?.target_effort ?? 'medium'}
-                      onChange={(e) => {
-                        const next = [...exercises]
-                        next[idx] = {
-                          ...ex,
-                          sets: [{ ...(ex.sets[0] || emptySet(1)), target_effort: e.target.value }],
-                        }
-                        setExercises(next)
-                      }}
+                      onChange={(e) => updateExercise(idx, { sets: [{ ...first, target_effort: e.target.value }] })}
                     />
                   </Field>
                 </div>
               ) : (
-                <div className="space-y-2">
-                  {ex.sets.map((s, si) => (
-                    <div key={si} className="grid grid-cols-6 gap-1 text-xs">
-                      <Input value={s.set_type} onChange={(e) => {
-                        const next = [...exercises]; const sets = [...ex.sets]; sets[si] = { ...s, set_type: e.target.value }; next[idx] = { ...ex, sets }; setExercises(next)
-                      }} />
-                      <Input placeholder="reps" value={s.target_reps ?? ''} onChange={(e) => {
-                        const next = [...exercises]; const sets = [...ex.sets]; sets[si] = { ...s, target_reps: Number(e.target.value) }; next[idx] = { ...ex, sets }; setExercises(next)
-                      }} />
-                      <Input placeholder="min" value={s.min_reps ?? ''} onChange={(e) => {
-                        const next = [...exercises]; const sets = [...ex.sets]; sets[si] = { ...s, min_reps: Number(e.target.value) }; next[idx] = { ...ex, sets }; setExercises(next)
-                      }} />
-                      <Input placeholder="max" value={s.max_reps ?? ''} onChange={(e) => {
-                        const next = [...exercises]; const sets = [...ex.sets]; sets[si] = { ...s, max_reps: Number(e.target.value) }; next[idx] = { ...ex, sets }; setExercises(next)
-                      }} />
-                      <Input placeholder="RPE" value={s.target_rpe ?? ''} onChange={(e) => {
-                        const next = [...exercises]; const sets = [...ex.sets]; sets[si] = { ...s, target_rpe: Number(e.target.value) }; next[idx] = { ...ex, sets }; setExercises(next)
-                      }} />
-                      <Input placeholder="rest" value={s.rest_seconds ?? ''} onChange={(e) => {
-                        const next = [...exercises]; const sets = [...ex.sets]; sets[si] = { ...s, rest_seconds: Number(e.target.value) }; next[idx] = { ...ex, sets }; setExercises(next)
-                      }} />
-                    </div>
-                  ))}
-                  <div className="flex gap-2">
-                    <Button size="sm" variant="secondary" onClick={() => {
-                      const next = [...exercises]
-                      next[idx] = { ...ex, sets: [...ex.sets, emptySet(ex.sets.length + 1)] }
-                      setExercises(next)
-                    }}>Add set</Button>
-                    <Button size="sm" variant="ghost" onClick={() => {
-                      const next = [...exercises]
-                      next[idx] = { ...ex, sets: ex.sets.slice(0, -1) }
-                      setExercises(next)
-                    }}>Remove set</Button>
+                <>
+                  <div className={`${SET_COLUMNS} mb-1.5 text-center text-[11px] font-medium text-muted`} aria-hidden="true">
+                    <span className="pl-2 text-left">Type</span>
+                    {SET_FIELDS.map(([key, label]) => <span key={key}>{label}</span>)}
                   </div>
-                </div>
+                  <div className="space-y-1.5">
+                    {ex.sets.map((s, si) => (
+                      <div key={si} className={SET_COLUMNS}>
+                        <select
+                          aria-label={`Set ${si + 1} type`}
+                          className="h-11 min-w-0 appearance-none truncate rounded-control border border-line-strong bg-bg-raised px-2 text-[13px] text-ink outline-none focus:border-data"
+                          value={s.set_type}
+                          onChange={(e) => updateSet(idx, si, { set_type: e.target.value })}
+                        >
+                          {[...new Set([...SET_TYPES, s.set_type])].map((t) => <option key={t} value={t}>{titleCase(t)}</option>)}
+                        </select>
+                        {SET_FIELDS.map(([key, label]) => (
+                          <Input
+                            key={key}
+                            aria-label={`Set ${si + 1} ${label}`}
+                            className="px-0.5 text-center"
+                            inputMode="decimal"
+                            value={s[key] ?? ''}
+                            onChange={(e) => updateSet(idx, si, { [key]: e.target.value === '' ? null : Number(e.target.value) })}
+                          />
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                </>
               )}
-            </div>
-          ))}
-        </div>
-        <Button variant="secondary" onClick={() => setPicker('new')}>Add exercise</Button>
-        <div className="flex gap-2">
-          <Button onClick={() => void save()}>Save</Button>
-          {!isNew && (
-            <Button
-              variant="danger"
-              onClick={() => api.del(`/api/workouts/${id}`).then(() => nav('/workouts'))}
-            >
-              Delete
-            </Button>
-          )}
-        </div>
+              <div className="mt-3 flex gap-1">
+                {!isCardio && (
+                  <>
+                    <Button size="sm" variant="secondary" onClick={() => updateExercise(idx, { sets: [...ex.sets, emptySet(ex.sets.length + 1)] })}>
+                      <Plus size={15} /> Add set
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => updateExercise(idx, { sets: ex.sets.slice(0, -1) })}>Remove set</Button>
+                  </>
+                )}
+                <Button size="sm" variant="ghost" onClick={() => setPicker(idx)}>Replace</Button>
+              </div>
+            </Card>
+          )
+        })}
+        <Button variant="secondary" className="w-full" onClick={() => setPicker('new')}>
+          <Plus size={17} /> Add exercise
+        </Button>
+      </div>
+      <div className="mt-8 flex gap-2">
+        <Button size="lg" className="flex-1" onClick={() => void save()}>Save workout</Button>
+        {!isNew && (
+          <Button
+            size="lg"
+            variant="danger"
+            onClick={() => api.del(`/api/workouts/${id}`).then(() => nav('/workouts'))}
+          >
+            Delete
+          </Button>
+        )}
       </div>
       {picker !== null && (
         <ExercisePicker
@@ -342,6 +379,6 @@ export function WorkoutEditorPage() {
           }}
         />
       )}
-    </div>
+    </Page>
   )
 }

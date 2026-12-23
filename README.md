@@ -8,7 +8,14 @@ reports use ordinary application logic.
 
 ## Screenshots
 
-Add screenshots here after you run the app.
+| Today | Gym mode | Dashboard | Nutrition, light |
+| --- | --- | --- | --- |
+| ![Today](docs/screenshots/today.png) | ![Gym mode](docs/screenshots/gym.png) | ![Dashboard](docs/screenshots/dashboard.png) | ![Nutrition in the light theme](docs/screenshots/nutrition-light.png) |
+
+![Dashboard on desktop](docs/screenshots/dashboard-desktop.png)
+
+The visual rules are in `docs/DESIGN_SYSTEM.md`. Dark is the default theme.
+Change it in Settings, or under More on a phone.
 
 ## Architecture
 

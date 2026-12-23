@@ -1,20 +1,23 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Button, Card, Field, Input, Textarea } from '@/components/ui'
+import { TrendChart } from '@/components/charts'
+import { Button, Card, Disclosure, Empty, Field, Input, Metric, Page, PageHeader, SectionTitle, Textarea } from '@/components/ui'
 import { api } from '@/lib/api'
-import { formatNumber } from '@/lib/utils'
+import { formatDate, formatNumber, formatSigned } from '@/lib/utils'
 import { useAuth } from '@/hooks/useAuth'
 
-const fields = [
+const mainFields = [
   ['weight', 'Weight'],
-  ['body_fat_pct', 'Body fat %'],
+  ['body_fat_pct', 'Body fat'],
+] as const
+
+const lengthFields = [
   ['waist', 'Waist'],
   ['chest', 'Chest'],
   ['neck', 'Neck'],
+  ['hips', 'Hips'],
   ['left_arm', 'Left arm'],
   ['right_arm', 'Right arm'],
-  ['hips', 'Hips'],
   ['left_thigh', 'Left thigh'],
   ['right_thigh', 'Right thigh'],
   ['left_calf', 'Left calf'],
@@ -27,10 +30,11 @@ export function BodyPage() {
   const { data: list = [] } = useQuery({ queryKey: ['body'], queryFn: () => api.get<Record<string, unknown>[]>('/api/body') })
   const { data: stats } = useQuery({ queryKey: ['body-stats'], queryFn: () => api.get<{ avg_7d: number | null; trend_30d: number | null; series: { date: string; weight: number }[] }>('/api/body/stats') })
   const [form, setForm] = useState<Record<string, string>>({})
+  const unit = profile?.weight_unit
 
   async function save() {
     const payload: Record<string, number | string | null> = {}
-    for (const [k] of fields) {
+    for (const [k] of [...mainFields, ...lengthFields]) {
       payload[k] = form[k] ? Number(form[k]) : null
     }
     payload.notes = form.notes || null
@@ -41,59 +45,75 @@ export function BodyPage() {
   }
 
   const latest = list[0] as Record<string, number | null> | undefined
+  const input = (k: string, label: string) => (
+    <Field key={k} label={label}>
+      <Input inputMode="decimal" value={form[k] || ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
+    </Field>
+  )
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-6 lg:px-8">
-      <h1 className="mb-4 text-2xl font-semibold">Body</h1>
-      <div className="mb-4 grid gap-3 sm:grid-cols-3">
-        <Card><div className="text-xs text-muted">Current</div><div className="text-2xl tabular">{formatNumber(latest?.weight)} {profile?.weight_unit}</div></Card>
-        <Card><div className="text-xs text-muted">7-day average</div><div className="text-2xl tabular">{stats?.avg_7d != null ? formatNumber(stats.avg_7d) : 'Not enough data yet'}</div></Card>
-        <Card><div className="text-xs text-muted">30-day trend</div><div className="text-2xl tabular">{stats?.trend_30d != null ? formatNumber(stats.trend_30d) : 'Not enough data yet'}</div></Card>
-      </div>
-      <Card className="mb-6">
-        {stats?.series?.length ? (
-          <div className="h-48">
-            <ResponsiveContainer>
-              <AreaChart data={stats.series}>
-                <CartesianGrid stroke="#2a3440" vertical={false} />
-                <XAxis dataKey="date" tick={{ fill: '#8b97a4', fontSize: 11 }} />
-                <YAxis tick={{ fill: '#8b97a4', fontSize: 11 }} />
-                <Tooltip contentStyle={{ background: '#171d24', border: '1px solid #2a3440' }} />
-                <Area type="monotone" dataKey="weight" stroke="#3d9d8f" fill="#3d9d8f33" />
-              </AreaChart>
-            </ResponsiveContainer>
+    <Page>
+      <PageHeader title="Body" />
+      <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr]">
+        <Card>
+          <div className="mb-6 grid grid-cols-3 gap-4">
+            <Metric label="Current" value={formatNumber(latest?.weight)} unit={unit} />
+            <Metric label="7-day avg" value={formatNumber(stats?.avg_7d)} unit={stats?.avg_7d != null ? unit : undefined} />
+            <Metric label="30 days" value={formatSigned(stats?.trend_30d)} unit={stats?.trend_30d != null ? unit : undefined} />
           </div>
-        ) : <p className="text-sm text-muted">No weight history yet.</p>}
-      </Card>
-      <h2 className="mb-3 font-medium">New entry</h2>
-      <p className="mb-3 text-xs text-muted">Weight in {profile?.weight_unit}, lengths in {profile?.length_unit}. Previous records are never overwritten.</p>
-      <div className="grid gap-3 sm:grid-cols-2">
-        {fields.map(([k, label]) => (
-          <Field key={k} label={label}>
-            <Input inputMode="decimal" value={form[k] || ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
-          </Field>
-        ))}
-        <div className="sm:col-span-2">
-          <Field label="Notes"><Textarea value={form.notes || ''} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></Field>
-        </div>
-      </div>
-      <Button className="mt-4" onClick={() => void save()}>Save measurement</Button>
-      <h2 className="mb-3 mt-8 font-medium">History</h2>
-      <div className="space-y-2">
-        {list.map((row) => (
-          <div key={String(row.id)} className="rounded-lg border border-line bg-bg-raised px-4 py-3 text-sm">
-            <div className="flex justify-between">
-              <span>{String(row.measured_on)}</span>
-              <span className="tabular">{formatNumber(row.weight as number)} {profile?.weight_unit}</span>
+          {stats?.series?.length ? (
+            <TrendChart data={stats.series} x="date" y="weight" label="Body weight by date" unit={unit} />
+          ) : (
+            <Empty>Save your first weight to start the trend.</Empty>
+          )}
+        </Card>
+
+        <Card>
+          <SectionTitle>New entry</SectionTitle>
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              {input('weight', `Weight (${unit})`)}
+              {input('body_fat_pct', 'Body fat (%)')}
             </div>
-            {row.change ? (
-              <div className="text-xs text-muted">
-                Δ weight {formatNumber((row.change as Record<string, number>).weight)} · from start {formatNumber((row.change_from_start as Record<string, number> | undefined)?.weight)}
-              </div>
-            ) : null}
+            <Disclosure summary={`Measurements (${profile?.length_unit})`}>
+              <div className="grid grid-cols-2 gap-3">{lengthFields.map(([k, label]) => input(k, label))}</div>
+            </Disclosure>
+            <Field label="Notes">
+              <Textarea className="min-h-20" value={form.notes || ''} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+            </Field>
+            <Button className="w-full" onClick={() => void save()}>Save entry</Button>
           </div>
-        ))}
+        </Card>
       </div>
-    </div>
+
+      <SectionTitle className="mt-8">History</SectionTitle>
+      {list.length === 0 ? (
+        <Empty>Every entry you save is kept here.</Empty>
+      ) : (
+        <Card className="py-1 sm:py-1">
+          <ul className="divide-y divide-line">
+            {list.map((row) => {
+              const change = (row.change as Record<string, number> | null)?.weight
+              const fromStart = (row.change_from_start as Record<string, number> | null)?.weight
+              return (
+                <li key={String(row.id)} className="flex min-h-14 items-center justify-between gap-4 text-sm">
+                  <div>
+                    <div className="font-medium">{formatDate(String(row.measured_on), 'EEE, MMM d, yyyy')}</div>
+                    {change != null && (
+                      <div className="tabular text-[13px] text-muted">
+                        {formatSigned(change)} since last, {formatSigned(fromStart)} since start
+                      </div>
+                    )}
+                  </div>
+                  <span className="tabular shrink-0">
+                    <span className="font-semibold">{formatNumber(row.weight as number)}</span> <span className="text-muted">{unit}</span>
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        </Card>
+      )}
+    </Page>
   )
 }

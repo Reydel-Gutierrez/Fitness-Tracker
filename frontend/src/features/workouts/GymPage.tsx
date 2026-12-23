@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Pause, Play, Plus, SkipForward, Undo2 } from 'lucide-react'
-import { Button, Input } from '@/components/ui'
+import { ArrowLeftRight, Check, Pause, Play, Plus, SkipForward, X } from 'lucide-react'
+import { Button, Card, ErrorNote, Field, IconButton, Input, Loading, ProgressBar } from '@/components/ui'
 import { api } from '@/lib/api'
-import { cn, formatDuration, formatNumber, formatPace } from '@/lib/utils'
+import { cn, formatDuration, formatNumber, formatPace, titleCase } from '@/lib/utils'
 import type { PerformedExercise, PerformedSet, WorkoutSession } from '@/types'
 import { useAuth } from '@/hooks/useAuth'
 import { ExercisePicker } from '@/features/exercises/ExercisePicker'
@@ -17,6 +17,14 @@ export function remainingSeconds(endsAt: number, now: number) {
   return Math.max(0, Math.ceil((endsAt - now) / 1000))
 }
 
+/** The API may send UTC times without an offset, which Date would read as local. */
+export function elapsedSeconds(startedAt: string | null, now: number) {
+  if (!startedAt) return null
+  const iso = /(Z|[+-]\d{2}:?\d{2})$/.test(startedAt) ? startedAt : `${startedAt}Z`
+  const seconds = Math.floor((now - Date.parse(iso)) / 1000)
+  return Number.isNaN(seconds) ? null : Math.max(0, seconds)
+}
+
 export function GymPage() {
   const { sessionId } = useParams()
   const nav = useNavigate()
@@ -28,6 +36,7 @@ export function GymPage() {
     const raw = sessionId ? localStorage.getItem(restKey(sessionId)) : null
     return raw ? Number(raw) : null
   })
+  const [restTotal, setRestTotal] = useState(0)
   const [pausedLeft, setPausedLeft] = useState<number | null>(null)
   const [picker, setPicker] = useState<{ mode: 'add' | 'replace'; exerciseId?: number } | null>(null)
   const wu = profile?.weight_unit || 'lb'
@@ -51,6 +60,7 @@ export function GymPage() {
     if (!sessionId || !seconds) return
     const next = Date.now() + seconds * 1000
     setEndsAt(next)
+    setRestTotal((total) => Math.max(seconds, pausedLeft !== null ? total : 0))
     setPausedLeft(null)
     localStorage.setItem(restKey(sessionId), String(next))
   }
@@ -89,74 +99,49 @@ export function GymPage() {
     nav(`/history/${sessionId}`)
   }
 
-  if (!session) return <div className="p-6 text-muted">{error || 'Loading workout…'}</div>
+  if (!session) return error ? <div className="p-6"><ErrorNote>{error}</ErrorNote></div> : <Loading label="Loading workout" />
+
+  const sets = session.exercises.filter((ex) => !ex.skipped).flatMap((ex) => ex.sets.filter((s) => !s.skipped))
+  const doneSets = sets.filter((s) => s.completed).length
+  const nextSetId = sets.find((s) => !s.completed)?.id
+  const elapsed = elapsedSeconds(session.started_at, now)
 
   return (
-    <div className="mx-auto min-h-svh max-w-lg bg-bg pb-36 sm:pb-28">
+    <div className={cn('mx-auto min-h-svh max-w-2xl bg-bg', resting ? 'pb-60 sm:pb-40' : 'pb-36 sm:pb-12')}>
       <header
-        className="sticky top-0 z-20 flex items-center justify-between border-b border-line bg-bg/95 px-4 pb-3 backdrop-blur"
+        className="sticky top-(--safe-top) z-20 border-b border-line bg-bg"
         style={{
-          paddingTop: 'calc(0.75rem + env(safe-area-inset-top, 0px))',
           paddingLeft: 'max(1rem, env(safe-area-inset-left, 0px))',
           paddingRight: 'max(1rem, env(safe-area-inset-right, 0px))',
         }}
       >
-        <button
-          className="flex min-h-12 min-w-12 items-center justify-start rounded-lg pr-3 text-sm text-muted active:bg-bg-overlay sm:min-h-0 sm:min-w-0 sm:rounded-none sm:pr-0"
-          onClick={() => nav('/today')}
-        >
-          Exit
-        </button>
-        <div className="min-w-0 px-2 text-center">
-          <div className="truncate text-sm font-semibold">{session.name}</div>
-          <div className="text-xs text-muted">{session.exercises.length} exercises</div>
-        </div>
-        <button className="hidden text-sm text-accent sm:inline-flex" onClick={() => void finish()}>
-          Finish
-        </button>
-        <div className="w-12 sm:hidden" aria-hidden="true" />
-      </header>
-
-      {resting && (
-        <div className="mx-4 mt-3 rounded-xl border border-line bg-bg-raised px-4 py-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="text-xs uppercase tracking-wide text-muted">Rest</div>
-              <div className="text-3xl font-semibold tabular">{formatDuration(left)}</div>
-            </div>
-            <div className="flex gap-2">
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => {
-                  if (pausedLeft !== null) {
-                    startRest(pausedLeft)
-                  } else if (endsAt) {
-                    setPausedLeft(left)
-                    setEndsAt(null)
-                    if (sessionId) localStorage.removeItem(restKey(sessionId))
-                  }
-                }}
-              >
-                {pausedLeft !== null ? <Play size={16} /> : <Pause size={16} />}
-              </Button>
-              <Button size="sm" variant="secondary" onClick={() => startRest(left + 30)}>
-                +30s
-              </Button>
-              <Button size="sm" variant="ghost" onClick={clearRest}>
-                <SkipForward size={16} /> Skip
-              </Button>
+        <div className="grid h-16 grid-cols-[1fr_auto_1fr] items-center gap-2">
+          <IconButton label="Exit workout" className="-ml-3 h-12 w-12" onClick={() => nav('/today')}>
+            <X size={22} />
+          </IconButton>
+          <div className="min-w-0 text-center">
+            <div className="truncate text-[15px] font-semibold tracking-[-0.01em]">{session.name}</div>
+            <div className="tabular text-xs text-muted">
+              {sets.length > 0 ? `${doneSets} of ${sets.length} sets` : `${session.exercises.length} exercises`}
             </div>
           </div>
+          <div className="flex items-center justify-end gap-3">
+            <span className="tabular text-sm font-medium" aria-label="Elapsed time">{formatDuration(elapsed)}</span>
+            <Button size="sm" variant="solid" className="hidden sm:inline-flex" onClick={() => void finish()}>
+              Finish
+            </Button>
+          </div>
         </div>
-      )}
+        {sets.length > 0 && <ProgressBar label="Sets completed" percent={(doneSets / sets.length) * 100} className="-mb-px h-0.5 rounded-none" />}
+      </header>
 
-      <div className="space-y-6 px-4 py-4">
+      <div className="space-y-4 px-4 py-4">
         {session.exercises.map((ex) => (
           <ExerciseBlock
             key={ex.id}
             ex={ex}
             unit={wu}
+            nextSetId={nextSetId}
             onChangeSet={(set, patch) => {
               setSession((cur) => {
                 if (!cur) return cur
@@ -198,16 +183,51 @@ export function GymPage() {
       </div>
 
       <div
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg/95 px-4 pt-3 backdrop-blur sm:hidden"
+        className={cn('fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg-raised px-4 pt-3', !resting && 'sm:hidden')}
         style={{
           paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom, 0px))',
           paddingLeft: 'max(1rem, env(safe-area-inset-left, 0px))',
           paddingRight: 'max(1rem, env(safe-area-inset-right, 0px))',
         }}
       >
-        <div className="mx-auto max-w-lg">
-          <Button className="h-14 w-full text-base font-semibold" onClick={() => void finish()}>
-            Finish Workout
+        <div className="mx-auto max-w-2xl">
+          {resting && (
+            <section aria-label="Rest timer" className="mb-3">
+              <div className="flex items-end justify-between gap-3">
+                <div>
+                  <div className="eyebrow">{pausedLeft !== null ? 'Rest paused' : 'Rest'}</div>
+                  <div className="numeral mt-1.5 text-5xl">{formatDuration(left)}</div>
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    variant="secondary"
+                    className="w-11 px-0"
+                    aria-label={pausedLeft !== null ? 'Resume rest' : 'Pause rest'}
+                    onClick={() => {
+                      if (pausedLeft !== null) {
+                        startRest(pausedLeft)
+                      } else if (endsAt) {
+                        setPausedLeft(left)
+                        setEndsAt(null)
+                        if (sessionId) localStorage.removeItem(restKey(sessionId))
+                      }
+                    }}
+                  >
+                    {pausedLeft !== null ? <Play size={18} /> : <Pause size={18} />}
+                  </Button>
+                  <Button variant="secondary" className="px-3" onClick={() => startRest(left + 30)}>
+                    +30s
+                  </Button>
+                  <Button variant="secondary" className="px-3" onClick={clearRest}>
+                    <SkipForward size={16} /> Skip
+                  </Button>
+                </div>
+              </div>
+              <ProgressBar label="Rest remaining" percent={(left / Math.max(restTotal, left, 1)) * 100} className="mt-3 h-1" />
+            </section>
+          )}
+          <Button size="lg" variant={nextSetId ? 'solid' : 'primary'} className="w-full sm:hidden" onClick={() => void finish()}>
+            Finish workout
           </Button>
         </div>
       </div>
@@ -230,6 +250,7 @@ export function GymPage() {
 function ExerciseBlock({
   ex,
   unit,
+  nextSetId,
   onChangeSet,
   onComplete,
   onUndo,
@@ -244,6 +265,8 @@ function ExerciseBlock({
 }: {
   ex: PerformedExercise
   unit: string
+  /** The set to do next in the whole workout. It carries the lime button. */
+  nextSetId?: number
   onChangeSet: (set: PerformedSet, patch: Partial<PerformedSet>) => void
   onComplete: (set: PerformedSet) => void
   onUndo: (set: PerformedSet) => void
@@ -261,39 +284,46 @@ function ExerciseBlock({
   const current = ex.sets.find((s) => !s.completed && !s.skipped)
   const done = ex.sets.filter((s) => s.completed).length
 
+  const cell = 'h-12 px-0.5 text-center text-base font-medium sm:text-base'
+  const columns = 'grid grid-cols-[minmax(3.25rem,1fr)_4rem_3.25rem_3.25rem_3rem] items-center gap-1.5 sm:grid-cols-[1fr_5.5rem_5rem_5rem_3rem] sm:gap-2'
+
   return (
-    <section className={cn('rounded-2xl border border-line bg-bg-raised p-4', ex.skipped && 'opacity-50')}>
-      <div className="mb-3 flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-3">
-          <ExerciseImage
-            src={ex.exercise?.thumbnail || ex.exercise?.images?.[0]}
-            alt={ex.exercise?.name || ''}
-            size={64}
-            className="h-16 w-16 shrink-0 rounded-lg"
-          />
-          <div className="min-w-0">
-            <h2 className="text-lg font-semibold leading-tight">{ex.exercise?.name}</h2>
-            <p className="text-xs text-muted">
-              {isCardio ? type : `Set ${current ? current.set_number : done} / ${ex.sets.length}`}
-            </p>
-          </div>
+    <Card className={cn('px-3 py-4 sm:p-5', ex.skipped && 'opacity-50')}>
+      <div className="mb-3 flex items-start gap-3">
+        <ExerciseImage
+          src={ex.exercise?.thumbnail || ex.exercise?.images?.[0]}
+          alt={ex.exercise?.name || ''}
+          size={56}
+          className="h-14 w-14 shrink-0 rounded-control"
+        />
+        <div className="min-w-0 flex-1">
+          <h2 className="text-[17px] leading-tight font-semibold tracking-[-0.02em]">{ex.exercise?.name}</h2>
+          <p className="tabular mt-1 text-[13px] text-muted">
+            {isCardio ? titleCase(type) : current ? `Set ${current.set_number} of ${ex.sets.length}` : `${done} of ${ex.sets.length} sets done`}
+          </p>
         </div>
-        <div className="flex gap-2 text-xs">
-          <button className="text-muted" onClick={onReplace}>
-            Replace
-          </button>
-          <button className="text-muted" onClick={onSkipEx}>
-            {ex.skipped ? 'Unskip' : 'Skip'}
-          </button>
+        <div className="-mt-1.5 -mr-1.5 flex">
+          <IconButton label={`Replace ${ex.exercise?.name || 'exercise'}`} className="w-10" onClick={onReplace}>
+            <ArrowLeftRight size={17} />
+          </IconButton>
+          {ex.skipped ? (
+            <Button variant="ghost" className="px-2" onClick={onSkipEx}>Unskip</Button>
+          ) : (
+            <IconButton label={`Skip ${ex.exercise?.name || 'exercise'}`} className="w-10" onClick={onSkipEx}>
+              <SkipForward size={17} />
+            </IconButton>
+          )}
         </div>
       </div>
 
       {ex.suggestion && ex.suggestion.status === 'pending' && (
-        <div className="mb-3 rounded-lg border border-line bg-bg-overlay p-3 text-sm">
-          <div className="font-medium">Suggested next time: {formatNumber(ex.suggestion.suggested_weight)} {unit}</div>
-          <p className="mt-1 text-muted">{ex.suggestion.reason}</p>
-          <div className="mt-2 flex gap-2">
-            <Button size="sm" onClick={onAcceptSuggestion}>Accept</Button>
+        <div className="mb-4 rounded-control border border-line bg-bg-overlay p-3 text-sm">
+          <div className="font-medium">
+            Next time, try {formatNumber(ex.suggestion.suggested_weight)} {unit}
+          </div>
+          <p className="mt-1 text-[13px] leading-relaxed text-muted">{ex.suggestion.reason}</p>
+          <div className="mt-3 flex gap-2">
+            <Button size="sm" variant="solid" onClick={onAcceptSuggestion}>Accept</Button>
             <Button size="sm" variant="ghost" onClick={onIgnoreSuggestion}>Ignore</Button>
           </div>
         </div>
@@ -302,80 +332,98 @@ function ExerciseBlock({
       {isCardio ? (
         <CardioBlock ex={ex} onCardio={onCardio} />
       ) : (
-        <div className="space-y-2">
-          <div className="grid grid-cols-[2rem_1fr_1fr_1fr] gap-2 text-[11px] uppercase tracking-wide text-muted">
-            <span>#</span>
-            <span>Target / last</span>
-            <span>Today</span>
-            <span></span>
+        <div>
+          <div className={cn(columns, 'pb-1.5 text-[11px] font-medium text-muted')}>
+            <span className="pl-2">Target</span>
+            <span className="text-center">{type === 'bodyweight' ? `+ ${unit}` : unit}</span>
+            <span className="text-center">Reps</span>
+            <span className="text-center">RPE</span>
+            <span />
           </div>
-          {ex.sets.map((set) => {
-            const prev = ex.previous_sets.find((p) => p.set_number === set.set_number)
-            return (
-              <div key={set.id} className={cn('grid grid-cols-[2rem_1fr_1fr_auto] items-center gap-2 rounded-lg p-1', set.completed && 'opacity-70')}>
-                <div className={cn('text-sm tabular', set.completed && 'text-accent')}>{set.completed ? '✓' : set.set_number}</div>
-                <div className={cn('text-xs text-muted', set.completed && 'line-through')}>
-                  <div>
-                    {set.target_reps ?? '—'} {set.target_effort || ''} {set.target_rpe ? `RPE ${set.target_rpe}` : ''}
+          <div className="space-y-1.5">
+            {ex.sets.map((set) => {
+              const prev = ex.previous_sets.find((p) => p.set_number === set.set_number)
+              const isNext = set.id === nextSetId
+              return (
+                <div
+                  key={set.id}
+                  className={cn(columns, 'relative rounded-control py-1', isNext && 'bg-bg-overlay', set.skipped && 'opacity-45')}
+                >
+                  <div className="tabular min-w-0 pl-2 text-xs leading-snug">
+                    <div className={cn('font-medium', set.completed && 'text-muted')} title={set.target_effort || undefined}>
+                      {set.skipped ? 'Skipped' : (
+                        <>
+                          {set.target_reps ?? '—'}
+                          {set.target_rpe ? `, RPE ${set.target_rpe}` : ' reps'}
+                        </>
+                      )}
+                    </div>
+                    <div className="truncate text-muted">
+                      <span className="hidden sm:inline">Last </span>
+                      {prev ? `${formatNumber(prev.weight)}×${prev.reps ?? '—'}` : 'First'}
+                    </div>
                   </div>
-                  <div>
-                    Last:{' '}
-                    {prev
-                      ? `${formatNumber(prev.weight)} × ${prev.reps ?? '—'}`
-                      : '—'}
-                  </div>
-                </div>
-                <div className="flex gap-1">
-                  {type !== 'bodyweight' && (
+                  {type !== 'bodyweight' ? (
                     <Input
-                      className="h-12 w-16 px-1 text-center text-base"
+                      className={cell}
                       inputMode="decimal"
                       value={set.weight ?? ''}
                       onChange={(e) => onChangeSet(set, { weight: e.target.value === '' ? null : Number(e.target.value) })}
-                      aria-label="Weight"
+                      aria-label={`Set ${set.set_number} weight`}
                     />
-                  )}
-                  {type === 'bodyweight' && (
+                  ) : (
                     <Input
-                      className="h-12 w-16 px-1 text-center text-base"
+                      className={cell}
                       inputMode="decimal"
-                      placeholder="+w"
+                      placeholder="0"
                       value={set.added_weight ?? ''}
                       onChange={(e) => onChangeSet(set, { added_weight: e.target.value === '' ? null : Number(e.target.value) })}
+                      aria-label={`Set ${set.set_number} added weight`}
                     />
                   )}
                   <Input
-                    className="h-12 w-14 px-1 text-center text-base"
+                    className={cell}
                     inputMode="numeric"
                     value={set.reps ?? ''}
                     onChange={(e) => onChangeSet(set, { reps: e.target.value === '' ? null : Number(e.target.value) })}
-                    aria-label="Reps"
+                    aria-label={`Set ${set.set_number} reps`}
                   />
                   <Input
-                    className="h-12 w-12 px-1 text-center text-base"
+                    className={cell}
                     inputMode="decimal"
-                    placeholder="RPE"
                     value={set.rpe ?? ''}
                     onChange={(e) => onChangeSet(set, { rpe: e.target.value === '' ? null : Number(e.target.value) })}
-                    aria-label="RPE"
+                    aria-label={`Set ${set.set_number} RPE`}
                   />
-                </div>
-                <div className="flex flex-col gap-1">
                   {set.completed ? (
-                    <Button size="sm" variant="ghost" onClick={() => onUndo(set)} aria-label="Undo">
-                      <Undo2 size={16} />
-                    </Button>
+                    <button
+                      type="button"
+                      className="grid h-12 w-12 place-items-center rounded-control"
+                      onClick={() => onUndo(set)}
+                      aria-label={`Undo set ${set.set_number}`}
+                    >
+                      <span className="grid h-7 w-7 place-items-center rounded-full bg-data text-bg-raised">
+                        <Check size={16} strokeWidth={3} />
+                      </span>
+                    </button>
                   ) : (
-                    <Button size="sm" className="h-12 w-12" onClick={() => onComplete(set)} aria-label="Complete set">
-                      ✓
+                    <Button
+                      variant={isNext ? 'primary' : 'secondary'}
+                      className="h-12 w-12 px-0"
+                      onClick={() => onComplete(set)}
+                      aria-label={`Complete set ${set.set_number}`}
+                    >
+                      <Check size={20} strokeWidth={isNext ? 2.75 : 2} className={isNext ? undefined : 'text-muted'} />
                     </Button>
                   )}
                 </div>
-              </div>
-            )
-          })}
-          <div className="flex gap-2 pt-1">
-            <Button size="sm" variant="secondary" onClick={onAddSet}>Add set</Button>
+              )
+            })}
+          </div>
+          <div className="mt-3 flex gap-1">
+            <Button size="sm" variant="secondary" onClick={onAddSet}>
+              <Plus size={15} /> Add set
+            </Button>
             {current && (
               <Button size="sm" variant="ghost" onClick={() => onSkipSet(current)}>
                 Skip set
@@ -389,7 +437,7 @@ function ExerciseBlock({
           </div>
         </div>
       )}
-    </section>
+    </Card>
   )
 }
 
@@ -410,32 +458,26 @@ function CardioBlock({ ex, onCardio }: { ex: PerformedExercise; onCardio: (body:
         {ex.previous_cardio?.duration_seconds ? ` · Last ${formatDuration(ex.previous_cardio.duration_seconds)}` : ''}
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <label className="text-xs text-muted">
-          Duration (min)
-          <Input value={duration} inputMode="decimal" onChange={(e) => setDuration(e.target.value)} className="mt-1 h-12" />
-        </label>
+        <Field label="Duration (min)">
+          <Input value={duration} inputMode="decimal" onChange={(e) => setDuration(e.target.value)} className="h-12 text-base sm:text-base" />
+        </Field>
         {(type === 'distance' || type === 'cardio') && (
-          <label className="text-xs text-muted">
-            Distance (km)
-            <Input value={distance} inputMode="decimal" onChange={(e) => setDistance(e.target.value)} className="mt-1 h-12" />
-          </label>
+          <Field label="Distance (km)">
+            <Input value={distance} inputMode="decimal" onChange={(e) => setDistance(e.target.value)} className="h-12 text-base sm:text-base" />
+          </Field>
         )}
-        <label className="text-xs text-muted">
-          Calories
-          <Input value={calories} inputMode="decimal" onChange={(e) => setCalories(e.target.value)} className="mt-1 h-12" />
-        </label>
-        <label className="text-xs text-muted">
-          Avg HR
-          <Input value={hr} inputMode="numeric" onChange={(e) => setHr(e.target.value)} className="mt-1 h-12" />
-        </label>
-        <label className="text-xs text-muted">
-          Resistance
-          <Input value={resistance} onChange={(e) => setResistance(e.target.value)} className="mt-1 h-12" />
-        </label>
-        <label className="text-xs text-muted">
-          RPE
-          <Input value={rpe} inputMode="decimal" onChange={(e) => setRpe(e.target.value)} className="mt-1 h-12" />
-        </label>
+        <Field label="Calories">
+          <Input value={calories} inputMode="decimal" onChange={(e) => setCalories(e.target.value)} className="h-12 text-base sm:text-base" />
+        </Field>
+        <Field label="Avg HR">
+          <Input value={hr} inputMode="numeric" onChange={(e) => setHr(e.target.value)} className="h-12 text-base sm:text-base" />
+        </Field>
+        <Field label="Resistance">
+          <Input value={resistance} onChange={(e) => setResistance(e.target.value)} className="h-12 text-base sm:text-base" />
+        </Field>
+        <Field label="RPE">
+          <Input value={rpe} inputMode="decimal" onChange={(e) => setRpe(e.target.value)} className="h-12 text-base sm:text-base" />
+        </Field>
       </div>
       {distance && duration && (
         <p className="text-sm text-muted">
@@ -443,7 +485,9 @@ function CardioBlock({ ex, onCardio }: { ex: PerformedExercise; onCardio: (body:
         </p>
       )}
       <Button
-        className="h-14 w-full"
+        size="lg"
+        variant="solid"
+        className="w-full"
         onClick={() =>
           onCardio({
             duration_seconds: duration ? Math.round(Number(duration) * 60) : null,

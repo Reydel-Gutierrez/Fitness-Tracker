@@ -21,8 +21,8 @@ export function ExerciseImage({
     return (
       <div
         className={cn(
-          'flex items-center justify-center bg-bg-overlay text-muted',
-          variant === 'hero' && 'aspect-[4/3] w-full rounded-xl',
+          'flex items-center justify-center bg-bg-overlay text-faint',
+          variant === 'hero' && 'aspect-[4/3] w-full rounded-card',
           className,
         )}
         style={variant === 'thumb' ? { width: size, height: size } : undefined}
@@ -42,7 +42,7 @@ export function ExerciseImage({
       loading="lazy"
       decoding="async"
       sizes={variant === 'thumb' ? `${size}px` : '(max-width: 768px) 100vw, 640px'}
-      className={cn('bg-bg-overlay object-cover', variant === 'hero' && 'max-h-80 w-full rounded-xl object-contain', className)}
+      className={cn('bg-bg-overlay object-cover', variant === 'hero' && 'aspect-[4/3] max-h-96 w-full rounded-card', className)}
       onError={() => setFailedSrc(src)}
     />
   )

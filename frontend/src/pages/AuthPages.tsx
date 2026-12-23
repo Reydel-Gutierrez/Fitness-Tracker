@@ -1,7 +1,22 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Button, Field, Input } from '@/components/ui'
+import { Logo } from '@/components/Logo'
+import { Button, ErrorNote, Field, Input } from '@/components/ui'
 import { useAuth } from '@/hooks/useAuth'
+
+function AuthLayout({ title, intro, children, footer }: { title: string; intro: string; children: ReactNode; footer: ReactNode }) {
+  return (
+    <div className="mx-auto flex min-h-svh max-w-sm flex-col justify-center px-5 pt-[calc(2.5rem+var(--safe-top))] pb-[calc(2.5rem+var(--safe-bottom))]">
+      <Logo size={44} />
+      <h1 className="mt-8 text-[2.5rem] leading-none font-semibold tracking-[-0.04em]">{title}</h1>
+      <p className="mt-3 mb-8 text-[15px] text-muted">{intro}</p>
+      {children}
+      <p className="mt-6 text-sm text-muted">{footer}</p>
+    </div>
+  )
+}
+
+const link = 'font-medium text-ink underline underline-offset-4'
 
 export function LoginPage() {
   const { login } = useAuth()
@@ -22,25 +37,24 @@ export function LoginPage() {
   }
 
   return (
-    <div className="mx-auto flex min-h-svh max-w-md flex-col justify-center px-6">
-      <h1 className="mb-1 text-2xl font-semibold">Fitness Tracker</h1>
-      <p className="mb-8 text-sm text-muted">Sign in to continue training.</p>
+    <AuthLayout
+      title="Fitness Tracker"
+      intro="Sign in to continue training."
+      footer={<>New here? <Link to="/register" className={link}>Create an account</Link></>}
+    >
       <form onSubmit={onSubmit} className="space-y-4">
         <Field label="Email">
-          <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <Input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
         </Field>
         <Field label="Password">
-          <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+          <Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
         </Field>
-        {error && <p className="text-sm text-danger">{error}</p>}
+        {error && <ErrorNote>{error}</ErrorNote>}
         <Button className="w-full" size="lg" type="submit">
           Sign in
         </Button>
       </form>
-      <p className="mt-6 text-sm text-muted">
-        New here? <Link to="/register" className="text-accent">Create an account</Link>
-      </p>
-    </div>
+    </AuthLayout>
   )
 }
 
@@ -64,27 +78,26 @@ export function RegisterPage() {
   }
 
   return (
-    <div className="mx-auto flex min-h-svh max-w-md flex-col justify-center px-6">
-      <h1 className="mb-1 text-2xl font-semibold">Create account</h1>
-      <p className="mb-8 text-sm text-muted">Local authentication. Your data stays on this server.</p>
+    <AuthLayout
+      title="Create account"
+      intro="Your data stays on this server."
+      footer={<>Already have an account? <Link to="/login" className={link}>Sign in</Link></>}
+    >
       <form onSubmit={onSubmit} className="space-y-4">
         <Field label="Name">
-          <Input value={name} onChange={(e) => setName(e.target.value)} required />
+          <Input autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required />
         </Field>
         <Field label="Email">
-          <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <Input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
         </Field>
-        <Field label="Password">
-          <Input type="password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required />
+        <Field label="Password (8 characters or more)">
+          <Input type="password" autoComplete="new-password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required />
         </Field>
-        {error && <p className="text-sm text-danger">{error}</p>}
+        {error && <ErrorNote>{error}</ErrorNote>}
         <Button className="w-full" size="lg" type="submit">
           Create account
         </Button>
       </form>
-      <p className="mt-6 text-sm text-muted">
-        Already have an account? <Link to="/login" className="text-accent">Sign in</Link>
-      </p>
-    </div>
+    </AuthLayout>
   )
 }

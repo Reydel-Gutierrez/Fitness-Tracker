@@ -3,13 +3,13 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Star } from 'lucide-react'
 import { api } from '@/lib/api'
-import { Button, Input } from '@/components/ui'
+import { Chip, Input, Select, Sheet } from '@/components/ui'
 import { cn, titleCase } from '@/lib/utils'
 import type { Exercise } from '@/types'
 import { ExerciseImage } from '@/features/exercises/ExerciseImage'
 
 const FAVORITES_KEY = 'ft_favorite_exercise_ids'
-const ROW_PX = 48
+const ROW_PX = 56
 const TYPE_FILTERS = [
   { id: '', label: 'All' },
   { id: 'strength', label: 'Strength' },
@@ -53,20 +53,20 @@ export function ExerciseRow({
   const equipment = titleCase(exercise.equipment?.[0]) || '—'
   const body = (
     <>
-      <ExerciseImage src={exercise.thumbnail} alt="" size={40} className="h-10 w-10 shrink-0 rounded-md" />
+      <ExerciseImage src={exercise.thumbnail} alt="" size={44} className="h-11 w-11 shrink-0 rounded-control" />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium leading-tight">{exercise.name}</span>
-        <span className="mt-0.5 block truncate text-xs text-muted">
+        <span className="block truncate text-[15px] font-medium leading-tight">{exercise.name}</span>
+        <span className="mt-1 block truncate text-[13px] text-muted">
           {muscle} · {equipment}
-          <span className="text-muted/80"> · {titleCase(exercise.exercise_type)}</span>
+          <span> · {titleCase(exercise.exercise_type)}</span>
         </span>
       </span>
     </>
   )
-  const className = 'exercise-row flex h-12 min-w-0 flex-1 items-center gap-3 rounded-lg px-2 text-left hover:bg-bg-overlay'
+  const className = 'exercise-row flex h-14 min-w-0 flex-1 items-center gap-3 rounded-control px-2 text-left hover:bg-bg-overlay'
 
   return (
-    <div className="flex h-12 items-center gap-1">
+    <div className="flex h-14 items-center gap-1">
       {linkToDetail ? (
         <Link to={`/exercises/${exercise.id}`} className={className}>
           {body}
@@ -78,7 +78,7 @@ export function ExerciseRow({
       )}
       <button
         type="button"
-        className={cn('shrink-0 rounded-md p-2 text-muted hover:text-ink', favorite && 'text-accent')}
+        className={cn('grid h-11 w-11 shrink-0 place-items-center rounded-control text-faint transition hover:text-ink', favorite && 'text-ink')}
         aria-label={favorite ? 'Remove from favorites' : 'Add to favorites'}
         onClick={(e) => {
           e.preventDefault()
@@ -86,7 +86,7 @@ export function ExerciseRow({
           onToggleFavorite(exercise.id)
         }}
       >
-        <Star size={14} fill={favorite ? 'currentColor' : 'none'} />
+        <Star size={17} fill={favorite ? 'currentColor' : 'none'} />
       </button>
     </div>
   )
@@ -226,12 +226,12 @@ export function ExerciseBrowser({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="shrink-0 space-y-2 bg-bg pb-2">
+      <div className="shrink-0 space-y-2.5 pb-3">
         <Input placeholder="Search exercises..." value={q} onChange={(e) => setQ(e.target.value)} autoFocus={!linkToDetail} />
         <div className="flex gap-2">
-          <select
+          <Select
             aria-label="All muscles"
-            className="h-9 min-w-0 flex-1 rounded-lg border border-line bg-bg-raised px-2 text-sm"
+            className="min-w-0 flex-1"
             value={muscle}
             onChange={(e) => setMuscle(e.target.value)}
           >
@@ -241,10 +241,10 @@ export function ExerciseBrowser({
                 {titleCase(item)}
               </option>
             ))}
-          </select>
-          <select
+          </Select>
+          <Select
             aria-label="All equipment"
-            className="h-9 min-w-0 flex-1 rounded-lg border border-line bg-bg-raised px-2 text-sm"
+            className="min-w-0 flex-1"
             value={equipment}
             onChange={(e) => setEquipment(e.target.value)}
           >
@@ -254,21 +254,13 @@ export function ExerciseBrowser({
                 {titleCase(item)}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
-        <div className="flex gap-1 overflow-x-auto">
+        <div className="no-scrollbar flex gap-1.5 overflow-x-auto">
           {TYPE_FILTERS.map((item) => (
-            <button
-              key={item.id || 'all'}
-              type="button"
-              className={cn(
-                'h-8 shrink-0 rounded-full border border-line px-3 text-xs',
-                type === item.id ? 'bg-accent text-bg border-accent' : 'bg-bg-raised text-muted',
-              )}
-              onClick={() => setType(item.id)}
-            >
+            <Chip key={item.id || 'all'} selected={type === item.id} className="h-9 shrink-0 px-3.5 text-[13px]" onClick={() => setType(item.id)}>
               {item.label}
-            </button>
+            </Chip>
           ))}
         </div>
       </div>
@@ -281,7 +273,7 @@ export function ExerciseBrowser({
             <>
               {favorites.length > 0 && (
                 <section className="pb-2">
-                  <h3 className="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted">Favorites</h3>
+                  <h3 className="eyebrow px-2 pt-2 pb-1">Favorites</h3>
                   {favorites.slice(0, 8).map((ex) => (
                     <div key={`fav-${ex.id}`}>{row(ex)}</div>
                   ))}
@@ -289,13 +281,13 @@ export function ExerciseBrowser({
               )}
               {recent.length > 0 && (
                 <section className="pb-2">
-                  <h3 className="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted">Recent</h3>
+                  <h3 className="eyebrow px-2 pt-2 pb-1">Recent</h3>
                   {recent.map((ex) => (
                     <div key={`recent-${ex.id}`}>{row(ex)}</div>
                   ))}
                 </section>
               )}
-              <h3 className="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted">All exercises</h3>
+              <h3 className="eyebrow px-2 pt-2 pb-1">All exercises</h3>
             </>
           ) : null
         }
@@ -312,21 +304,8 @@ export function ExercisePicker({
   onClose: () => void
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center sm:p-4" onClick={onClose}>
-      <div
-        className="flex h-[min(34rem,78svh)] w-full max-w-lg flex-col rounded-t-2xl border border-line bg-bg p-4 shadow-xl sm:rounded-2xl"
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-label="Choose exercise"
-      >
-        <div className="mb-3 flex shrink-0 items-center justify-between">
-          <h2 className="text-lg font-semibold">Choose exercise</h2>
-          <Button variant="ghost" onClick={onClose}>
-            Close
-          </Button>
-        </div>
-        <ExerciseBrowser onSelect={onSelect} />
-      </div>
-    </div>
+    <Sheet title="Choose exercise" onClose={onClose} className="h-[88svh] sm:h-[min(44rem,85svh)]">
+      <ExerciseBrowser onSelect={onSelect} />
+    </Sheet>
   )
 }

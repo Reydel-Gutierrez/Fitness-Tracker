@@ -1,8 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
-import { Button, Card, Field, Input, Textarea } from '@/components/ui'
+import { useEffect, useState, type ReactNode } from 'react'
+import { useLocation } from 'react-router-dom'
+import { Button, Card, Disclosure, Field, Input, Loading, Metric, Page, PageHeader, SectionTitle, Segmented, Textarea } from '@/components/ui'
 import { api } from '@/lib/api'
-import { formatNumber } from '@/lib/utils'
+import { formatDate, formatDuration, formatNumber, formatSigned } from '@/lib/utils'
 import { useAuth } from '@/hooks/useAuth'
 
 type Report = {
@@ -18,11 +19,33 @@ type Report = {
   goals: { name: string; current_value: number; target_value: number; unit: string }[]
 }
 
+const MEASUREMENTS = ['waist', 'chest', 'neck', 'hips', 'left_arm', 'right_arm', 'left_thigh', 'right_thigh', 'left_calf', 'right_calf']
+const RATINGS = [
+  { key: 'energy', label: 'Energy' },
+  { key: 'sleep_quality', label: 'Sleep quality' },
+  { key: 'stress', label: 'Stress' },
+  { key: 'training_satisfaction', label: 'Training satisfaction' },
+]
+const SCALE = ['1', '2', '3', '4', '5'].map((n) => ({ id: n, label: n }))
+
+function sentenceCase(key: string) {
+  const text = key.replaceAll('_', ' ')
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
 export function ReportsPage() {
   const { profile } = useAuth()
   const qc = useQueryClient()
   const { data } = useQuery({ queryKey: ['report'], queryFn: () => api.get<Report>('/api/reports/weekly') })
   const [form, setForm] = useState<Record<string, string>>({})
+
+  const { hash } = useLocation()
+  const loaded = Boolean(data)
+
+  // The report above the form changes height when it loads, so scroll once it is there.
+  useEffect(() => {
+    if (loaded && hash === '#check-in') document.getElementById('check-in')?.scrollIntoView()
+  }, [loaded, hash])
 
   async function checkin() {
     await api.post('/api/checkins', {
@@ -48,65 +71,111 @@ export function ReportsPage() {
     void qc.invalidateQueries({ queryKey: ['body'] })
   }
 
+  const input = (key: string, label: string) => (
+    <Field key={key} label={label}>
+      <Input inputMode="decimal" value={form[key] || ''} onChange={(e) => setForm({ ...form, [key]: e.target.value })} />
+    </Field>
+  )
+  const unit = profile?.weight_unit
+
   return (
-    <div className="mx-auto max-w-4xl px-4 py-6 lg:px-8">
-      <h1 className="mb-2 text-2xl font-semibold">Reports</h1>
-      <p className="mb-6 text-sm text-muted">Weekly check-in defaults to Friday. Change the day in Settings.</p>
-      <Card className="mb-6">
-        <h2 className="mb-3 font-medium">Weekly check-in</h2>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {['weight', 'body_fat_pct', 'waist', 'chest', 'neck', 'left_arm', 'right_arm', 'hips', 'left_thigh', 'right_thigh', 'left_calf', 'right_calf'].map((k) => (
-            <Field key={k} label={k.replaceAll('_', ' ')}>
-              <Input inputMode="decimal" value={form[k] || ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
-            </Field>
-          ))}
-          {['energy', 'sleep_quality', 'stress', 'training_satisfaction'].map((k) => (
-            <Field key={k} label={`${k.replaceAll('_', ' ')} (1-5)`}>
-              <Input type="number" min={1} max={5} value={form[k] || ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
-            </Field>
-          ))}
-          <div className="sm:col-span-2"><Field label="Notes"><Textarea value={form.notes || ''} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></Field></div>
-        </div>
-        <Button className="mt-4" onClick={() => void checkin()}>Save check-in</Button>
-      </Card>
-      {data && (
-        <Card>
-          <h2 className="mb-1 font-medium">Week of {data.week_start}</h2>
-          <ul className="mb-4 list-disc space-y-1 pl-5 text-sm">
-            {data.sentences.map((s) => <li key={s}>{s}</li>)}
-          </ul>
-          <div className="grid gap-3 sm:grid-cols-2 text-sm">
-            <div>
-              <h3 className="font-medium">Body</h3>
-              <p>Weight {formatNumber(data.body.weight as number)} {profile?.weight_unit} (Δ {formatNumber(data.body.weight_change as number)})</p>
-              <p>7-day avg {data.body.avg_7d != null ? formatNumber(data.body.avg_7d as number) : 'Not enough data yet to calculate this trend.'}</p>
-              <p>Waist Δ {formatNumber(data.body.waist_change as number)}</p>
+    <Page className="max-w-6xl">
+      <PageHeader title="Reports" eyebrow={data ? `${formatDate(data.week_start, 'MMM d')} to ${formatDate(data.week_end, 'MMM d')}` : undefined} />
+      <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr] lg:items-start">
+        {data ? (
+          <div className="space-y-4">
+            <Card className="sm:p-6">
+              <SectionTitle>Your week</SectionTitle>
+              <ul className="space-y-2.5 text-[15px] leading-relaxed text-ink-2">
+                {[...new Set(data.sentences)].map((s) => <li key={s}>{s}</li>)}
+              </ul>
+            </Card>
+            <Card className="grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 sm:p-6">
+              <Metric label="Workouts" value={data.training.completed ?? 0} unit={data.training.scheduled ? `of ${data.training.scheduled}` : undefined} />
+              <Metric
+                label="Volume"
+                value={formatNumber(data.training.volume, 0)}
+                unit={unit}
+                note={data.training.volume_change_pct != null ? `${formatSigned(data.training.volume_change_pct, 0)}% on last week` : undefined}
+              />
+              <Metric label="Sets" value={data.training.sets ?? 0} note={data.training.avg_rpe != null ? `Average RPE ${formatNumber(data.training.avg_rpe)}` : undefined} />
+              <Metric
+                label="Weight"
+                value={formatNumber(data.body.weight as number)}
+                unit={unit}
+                note={data.body.weight_change != null ? `${formatSigned(data.body.weight_change as number)} ${unit} on last week` : undefined}
+              />
+              <Metric label="7-day average" value={formatNumber(data.body.avg_7d as number)} unit={data.body.avg_7d != null ? unit : undefined} />
+              <Metric label="Waist change" value={formatSigned(data.body.waist_change as number)} unit={data.body.waist_change != null ? profile?.length_unit : undefined} />
+            </Card>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Card>
+                <SectionTitle>Cardio</SectionTitle>
+                <Rows
+                  rows={[
+                    ['Sessions', data.cardio.sessions],
+                    ['Time', formatDuration(data.cardio.duration_seconds)],
+                    ['Distance', `${formatNumber(data.cardio.distance_m / 1000, 2)} km`],
+                  ]}
+                />
+              </Card>
+              <Card>
+                <SectionTitle>Nutrition</SectionTitle>
+                <Rows
+                  rows={[
+                    ['Average calories', formatNumber(data.nutrition.avg_calories, 0)],
+                    ['Average protein', data.nutrition.avg_protein != null ? `${formatNumber(data.nutrition.avg_protein, 0)} g` : '—'],
+                    ['Protein target hit', `${data.nutrition.days_protein_target} of ${data.nutrition.days_logged} days`],
+                  ]}
+                />
+              </Card>
             </div>
-            <div>
-              <h3 className="font-medium">Training</h3>
-              <p>{data.training.completed} / {data.training.scheduled} workouts</p>
-              <p>Volume {formatNumber(data.training.volume as number)} (Δ {formatNumber(data.training.volume_change_pct as number)}%)</p>
-              <p>Sets {data.training.sets} · avg RPE {formatNumber(data.training.avg_rpe as number)}</p>
-            </div>
-            <div>
-              <h3 className="font-medium">Cardio</h3>
-              <p>{data.cardio.sessions} sessions · {data.cardio.duration_seconds}s · {formatNumber(data.cardio.distance_m)} m</p>
-            </div>
-            <div>
-              <h3 className="font-medium">Nutrition</h3>
-              <p>Avg cal {formatNumber(data.nutrition.avg_calories as number, 0)}</p>
-              <p>Avg protein {formatNumber(data.nutrition.avg_protein as number, 0)}</p>
-              <p>Protein target {data.nutrition.days_protein_target}/{data.nutrition.days_logged} days</p>
-            </div>
+            {data.prs?.length > 0 && (
+              <Card>
+                <SectionTitle>Strength</SectionTitle>
+                <ul className="space-y-2 text-sm">{data.prs.map((p) => <li key={p}>{p}</li>)}</ul>
+              </Card>
+            )}
           </div>
-          {data.prs?.length > 0 && (
-            <div className="mt-4 text-sm">
-              <h3 className="font-medium">Strength</h3>
-              {data.prs.map((p) => <p key={p}>{p}</p>)}
+        ) : (
+          <Loading />
+        )}
+
+        <Card id="check-in" className="scroll-mt-6">
+          <SectionTitle>Weekly check-in</SectionTitle>
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              {input('weight', `Weight (${unit})`)}
+              {input('body_fat_pct', 'Body fat (%)')}
             </div>
-          )}
+            {RATINGS.map(({ key, label }) => (
+              <Field key={key} group label={label}>
+                <Segmented label={`${label}, 1 to 5`} options={SCALE} value={form[key] || null} onChange={(v) => setForm({ ...form, [key]: form[key] === v ? '' : v })} />
+              </Field>
+            ))}
+            <Disclosure summary={`Measurements (${profile?.length_unit})`}>
+              <div className="grid grid-cols-2 gap-3">{MEASUREMENTS.map((k) => input(k, sentenceCase(k)))}</div>
+            </Disclosure>
+            <Field label="Notes">
+              <Textarea value={form.notes || ''} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+            </Field>
+            <Button className="w-full" onClick={() => void checkin()}>Save check-in</Button>
+          </div>
         </Card>
-      )}
-    </div>
+      </div>
+    </Page>
+  )
+}
+
+function Rows({ rows }: { rows: [string, ReactNode][] }) {
+  return (
+    <dl className="divide-y divide-line text-sm">
+      {rows.map(([label, value]) => (
+        <div key={label} className="flex justify-between gap-4 py-2.5 first:pt-0 last:pb-0">
+          <dt className="text-muted">{label}</dt>
+          <dd className="tabular font-medium">{value}</dd>
+        </div>
+      ))}
+    </dl>
   )
 }

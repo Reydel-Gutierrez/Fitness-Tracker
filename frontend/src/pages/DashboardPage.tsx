@@ -1,144 +1,137 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, BarChart, Bar } from 'recharts'
-import { Card } from '@/components/ui'
+import { ChevronRight } from 'lucide-react'
+import { BarsChart, TrendChart } from '@/components/charts'
+import { Card, Dial, Empty, Loading, Metric, Page, PageHeader, RANGE_OPTIONS, SectionTitle, Segmented } from '@/components/ui'
 import { api } from '@/lib/api'
-import { formatNumber } from '@/lib/utils'
-import type { ReactNode } from 'react'
+import { cn, formatDate, formatNumber, formatSigned, percentOf, titleCase } from '@/lib/utils'
 import { useState } from 'react'
-
-const RANGES = ['7d', '30d', '3m', '6m', '1y', 'all']
 
 export function DashboardPage() {
   const [range, setRange] = useState('30d')
-  const { data } = useQuery({
+  const { data, isPlaceholderData } = useQuery({
     queryKey: ['dashboard', range],
     queryFn: () => api.get<Record<string, unknown>>(`/api/analytics/dashboard?range=${range}`),
+    placeholderData: keepPreviousData,
   })
-  if (!data) return <div className="p-6 text-muted">Loading…</div>
+  if (!data) return <Loading />
   const cards = data.cards as Record<string, number | string | null>
   const weight = (data.weight_trend as { date: string; weight: number }[]) || []
   const volume = (data.volume_by_week as { week: string; volume: number }[]) || []
   const recent = (data.recent_workouts as { id: number; name: string; date: string; status: string }[]) || []
   const prs = (data.recent_prs as { date: string; exercise: string; value: number; reps: number }[]) || []
   const goals = (data.goals as { id: number; name: string; current_value: number; target_value: number; unit: string }[]) || []
+  const unit = String(cards.weight_unit || '')
+  const done = Number(cards.workouts_this_week ?? 0)
+  const scheduled = Number(cards.scheduled_this_week ?? 0)
+  const trend = data.trend_30d as number | null
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 lg:px-8">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Dashboard</h1>
-        <div className="flex gap-1">
-          {RANGES.map((r) => (
-            <button key={r} onClick={() => setRange(r)} className={`rounded-full px-3 py-1 text-xs uppercase ${range === r ? 'bg-accent text-bg' : 'text-muted'}`}>
-              {r}
-            </button>
-          ))}
+    <Page className="max-w-6xl">
+      <PageHeader title="Dashboard" />
+
+      <Card className="mb-4 lg:p-8">
+        <div className="grid grid-cols-3 gap-4 lg:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,1.1fr)] lg:items-center lg:gap-8">
+          <Dial
+            label="Training"
+            value={String(done)}
+            detail={scheduled ? `of ${scheduled} so far` : 'this week'}
+            percent={scheduled ? percentOf(done, scheduled) : done ? 100 : 0}
+          />
+          <Dial
+            label="Calories"
+            value={formatNumber(cards.calories_today as number, 0)}
+            detail={`of ${formatNumber(cards.calories_target as number, 0)} today`}
+            percent={percentOf(cards.calories_today as number, cards.calories_target as number)}
+          />
+          <Dial
+            label="Protein"
+            value={formatNumber(cards.protein_today as number, 0)}
+            detail={`of ${formatNumber(cards.protein_target as number, 0)} g today`}
+            percent={percentOf(cards.protein_today as number, cards.protein_target as number)}
+          />
+          <div className="col-span-3 border-t border-line pt-5 lg:col-span-1 lg:border-t-0 lg:border-l lg:py-6 lg:pl-8">
+            <Metric
+              label="Body weight"
+              value={formatNumber(cards.body_weight as number)}
+              unit={unit}
+              note={trend != null ? `${formatSigned(trend)} ${unit} over 30 days` : undefined}
+            />
+          </div>
         </div>
-      </div>
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Body Weight" value={`${formatNumber(cards.body_weight as number)} ${cards.weight_unit || ''}`} />
-        <Stat label="Workouts This Week" value={`${cards.workouts_this_week ?? 0}${cards.scheduled_this_week ? ` / ${cards.scheduled_this_week}` : ''}`} />
-        <Stat label="Calories Today" value={`${formatNumber(cards.calories_today as number, 0)} / ${formatNumber(cards.calories_target as number, 0)}`} />
-        <Stat label="Protein Today" value={`${formatNumber(cards.protein_today as number, 0)} / ${formatNumber(cards.protein_target as number, 0)} g`} />
-      </div>
-      <div className="grid gap-4 lg:grid-cols-2">
+      </Card>
+
+      <Segmented label="Date range" options={RANGE_OPTIONS} value={range} onChange={setRange} className="mt-8 mb-4 sm:w-fit" />
+      <div className={cn('grid gap-4 transition-opacity lg:grid-cols-2', isPlaceholderData && 'opacity-60')}>
         <Card>
-          <h2 className="mb-3 font-medium">Weight Trend</h2>
+          <SectionTitle>Weight</SectionTitle>
           {weight.length ? (
-            <ChartLine data={weight} x="date" y="weight" />
+            <TrendChart data={weight} x="date" y="weight" label="Body weight by date" unit={unit} />
           ) : (
-            <Empty>Log a bodyweight entry to see this chart.</Empty>
+            <Empty action={<Link to="/body" className="font-medium text-ink underline underline-offset-4">Log your weight</Link>}>
+              Your weight trend starts with one entry.
+            </Empty>
           )}
         </Card>
         <Card>
-          <h2 className="mb-3 font-medium">Weekly Training Volume</h2>
-          {volume.length ? <ChartBar data={volume} x="week" y="volume" /> : <Empty>Complete a strength workout to see volume.</Empty>}
+          <SectionTitle>Weekly training volume</SectionTitle>
+          {volume.length ? (
+            <BarsChart data={volume} x="week" y="volume" label="Training volume by week" unit={unit} />
+          ) : (
+            <Empty>Complete a strength workout to see volume.</Empty>
+          )}
         </Card>
         <Card>
-          <h2 className="mb-3 font-medium">Recent Workouts</h2>
+          <SectionTitle>Recent workouts</SectionTitle>
           {recent.length === 0 && <Empty>No sessions yet.</Empty>}
-          <ul className="space-y-2 text-sm">
+          <ul className="-my-1 divide-y divide-line">
             {recent.map((w) => (
               <li key={w.id}>
-                <Link to={`/history/${w.id}`} className="flex justify-between">
-                  <span>{w.name}</span>
-                  <span className="text-muted">{w.date} · {w.status}</span>
+                <Link to={`/history/${w.id}`} className="flex min-h-13 items-center gap-3 text-sm">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{w.name}</span>
+                    <span className="block text-[13px] text-muted">
+                      {formatDate(w.date)}
+                      {w.status !== 'completed' && ` · ${titleCase(w.status)}`}
+                    </span>
+                  </span>
+                  <ChevronRight size={16} className="text-faint" />
                 </Link>
               </li>
             ))}
           </ul>
         </Card>
-        <Card>
-          <h2 className="mb-3 font-medium">Recent PRs</h2>
-          {prs.length === 0 && <Empty>PRs appear after completed sessions.</Empty>}
-          <ul className="space-y-2 text-sm">
-            {prs.map((p, i) => (
-              <li key={i} className="flex justify-between">
-                <span>{p.exercise}</span>
-                <span className="tabular">{formatNumber(p.value)} × {p.reps}</span>
-              </li>
-            ))}
-          </ul>
-        </Card>
-        <Card>
-          <h2 className="mb-3 font-medium">Active Goals</h2>
-          {goals.length === 0 && <Empty>Create a goal to track it here.</Empty>}
-          {goals.map((g) => (
-            <div key={g.id} className="mb-2 text-sm">
-              {g.name}: {formatNumber(g.current_value)} / {formatNumber(g.target_value)} {g.unit}
-            </div>
-          ))}
-        </Card>
-        <Card>
-          <h2 className="mb-3 font-medium">Nutrition Adherence</h2>
-          <p className="text-sm text-muted">Calories {formatNumber(cards.calories_today as number, 0)} of {formatNumber(cards.calories_target as number, 0)} today.</p>
-        </Card>
+        <div className="grid content-start gap-4">
+          <Card>
+            <SectionTitle>Personal records</SectionTitle>
+            {prs.length === 0 && <Empty>Records appear after completed sessions.</Empty>}
+            <ul className="-my-1 divide-y divide-line">
+              {prs.map((p, i) => (
+                <li key={i} className="flex min-h-11 items-center justify-between gap-4 text-sm">
+                  <span className="min-w-0 truncate">{p.exercise}</span>
+                  <span className="tabular shrink-0 text-muted">
+                    <span className="font-semibold text-ink">{formatNumber(p.value)}</span> {unit} × {p.reps}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+          <Card>
+            <SectionTitle action={<Link to="/goals" className="text-[13px] text-muted hover:text-ink">All goals</Link>}>Active goals</SectionTitle>
+            {goals.length === 0 && <Empty>Create a goal to track it here.</Empty>}
+            <ul className="-my-1 divide-y divide-line">
+              {goals.map((g) => (
+                <li key={g.id} className="flex min-h-11 items-center justify-between gap-4 text-sm">
+                  <span className="min-w-0 truncate">{g.name}</span>
+                  <span className="tabular shrink-0 text-muted">
+                    <span className="font-semibold text-ink">{formatNumber(g.current_value)}</span> / {formatNumber(g.target_value)} {g.unit}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </div>
       </div>
-    </div>
-  )
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <Card>
-      <div className="text-xs uppercase tracking-wide text-muted">{label}</div>
-      <div className="mt-1 text-2xl font-semibold tabular">{value}</div>
-    </Card>
-  )
-}
-
-function Empty({ children }: { children: ReactNode }) {
-  return <p className="text-sm text-muted">{children}</p>
-}
-
-function ChartLine({ data, x, y }: { data: object[]; x: string; y: string }) {
-  return (
-    <div className="h-48">
-      <ResponsiveContainer>
-        <AreaChart data={data}>
-          <CartesianGrid stroke="#2a3440" vertical={false} />
-          <XAxis dataKey={x} tick={{ fill: '#8b97a4', fontSize: 11 }} />
-          <YAxis tick={{ fill: '#8b97a4', fontSize: 11 }} />
-          <Tooltip contentStyle={{ background: '#171d24', border: '1px solid #2a3440' }} />
-          <Area type="monotone" dataKey={y} stroke="#3d9d8f" fill="#3d9d8f33" />
-        </AreaChart>
-      </ResponsiveContainer>
-    </div>
-  )
-}
-
-function ChartBar({ data, x, y }: { data: object[]; x: string; y: string }) {
-  return (
-    <div className="h-48">
-      <ResponsiveContainer>
-        <BarChart data={data}>
-          <CartesianGrid stroke="#2a3440" vertical={false} />
-          <XAxis dataKey={x} tick={{ fill: '#8b97a4', fontSize: 11 }} />
-          <YAxis tick={{ fill: '#8b97a4', fontSize: 11 }} />
-          <Tooltip contentStyle={{ background: '#171d24', border: '1px solid #2a3440' }} />
-          <Bar dataKey={y} fill="#3d9d8f" radius={[4, 4, 0, 0]} />
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
+    </Page>
   )
 }
