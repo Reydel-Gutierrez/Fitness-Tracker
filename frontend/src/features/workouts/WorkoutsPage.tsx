@@ -68,7 +68,7 @@ export function WorkoutsPage() {
           <Plus size={17} /> New workout
         </Button>
       </PageHeader>
-      <div className="space-y-3">
+      <div className="grid gap-3 md:grid-cols-2 md:items-start">
         {data.map((w) => (
           <Card key={w.id}>
             <Link to={`/workouts/${w.id}`} className="block">
@@ -88,7 +88,7 @@ export function WorkoutsPage() {
             <div className="mt-4 flex items-center gap-2">
               <Button
                 variant="solid"
-                className="flex-1 sm:flex-none sm:px-6"
+                className="flex-1 sm:max-md:flex-none sm:px-6 md:max-lg:px-3 lg:flex-none"
                 onClick={() =>
                   api.post<{ id: number }>('/api/sessions', { template_id: w.id }).then((s) => nav(`/gym/${s.id}`))
                 }
@@ -304,7 +304,7 @@ export function WorkoutEditorPage() {
                       <div key={si} className={SET_COLUMNS}>
                         <select
                           aria-label={`Set ${si + 1} type`}
-                          className="h-11 min-w-0 appearance-none truncate rounded-control border border-line-strong bg-bg-raised px-2 text-[13px] text-ink outline-none focus:border-data"
+                          className="h-11 min-w-0 appearance-none truncate rounded-control border border-line-strong bg-bg-raised px-2 text-[13px] text-ink outline-none focus:border-data md:pointer-coarse:text-base"
                           value={s.set_type}
                           onChange={(e) => updateSet(idx, si, { set_type: e.target.value })}
                         >

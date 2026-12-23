@@ -68,13 +68,13 @@ export function TodayPage() {
         </Link>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[1.25fr_1fr]">
+      <div className="grid gap-4 md:grid-cols-[1.25fr_1fr]">
         <Card className="flex flex-col p-5 sm:p-6">
           {inProgress ? (
             <>
               <div className="eyebrow">In progress</div>
               <h2 className="mt-2 text-[1.75rem] leading-tight font-semibold tracking-[-0.03em]">Pick up where you left off</h2>
-              <Button className="mt-6 w-full lg:mt-auto" size="lg" onClick={() => nav(`/gym/${inProgress.id}`)}>
+              <Button className="mt-6 w-full md:mt-auto" size="lg" onClick={() => nav(`/gym/${inProgress.id}`)}>
                 <Play size={18} fill="currentColor" /> Resume workout
               </Button>
             </>
@@ -83,7 +83,7 @@ export function TodayPage() {
               <div className="eyebrow">Rest day</div>
               <h2 className="mt-2 text-[1.75rem] leading-tight font-semibold tracking-[-0.03em]">Nothing planned. Recover well.</h2>
               <p className="mt-2 text-sm text-muted">If you want to move, start something light.</p>
-              <div className="mt-6 grid grid-cols-2 gap-2 lg:mt-auto lg:pt-6">
+              <div className="mt-6 grid grid-cols-2 gap-2 md:mt-auto md:pt-6">
                 <Button variant="secondary" onClick={() => void startQuick('Run', [])}>Run</Button>
                 <Button variant="secondary" onClick={() => void startQuick('Peloton', [])}>Peloton</Button>
                 <Button size="lg" className="col-span-2" onClick={() => setQuick(true)}>Create quick workout</Button>
@@ -143,7 +143,7 @@ export function TodayPage() {
           </Card>
         </div>
 
-        <Card className="lg:col-span-2">
+        <Card className="md:col-span-2">
           <SectionTitle action={<Link to="/goals" className="text-[13px] text-muted hover:text-ink">All goals</Link>}>Goals</SectionTitle>
           {data.goals.length === 0 ? (
             <Empty>Set a goal and it will show here every day.</Empty>

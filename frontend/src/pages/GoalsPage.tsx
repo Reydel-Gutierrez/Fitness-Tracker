@@ -35,7 +35,7 @@ export function GoalsPage() {
   return (
     <Page>
       <PageHeader title="Goals" />
-      <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr] lg:items-start">
+      <div className="grid gap-4 md:grid-cols-[1.2fr_1fr] lg:grid-cols-[1.5fr_1fr] md:items-start">
         <div className="space-y-4">
           {data.length === 0 && (
             <Card>

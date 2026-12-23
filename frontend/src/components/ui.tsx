@@ -13,7 +13,7 @@ import type {
 } from 'react'
 
 const control =
-  'w-full rounded-control border border-line-strong bg-bg-raised text-base text-ink outline-none transition-colors placeholder:text-faint focus:border-data sm:text-sm'
+  'w-full rounded-control border border-line-strong bg-bg-raised text-base text-ink outline-none transition-colors placeholder:text-faint focus:border-data sm:text-sm pointer-coarse:text-base'
 
 /** `primary` is the one lime action on a screen. Use `solid` or `secondary` for everything else. */
 export function Button({
@@ -114,7 +114,7 @@ export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 }
 
 export function Page({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('mx-auto w-full max-w-5xl px-4 pt-6 pb-10 lg:px-8 lg:pt-10', className)} {...props} />
+  return <div className={cn('mx-auto w-full max-w-5xl px-4 pt-6 pb-10 md:px-6 md:pt-8 lg:px-8 lg:pt-10', className)} {...props} />
 }
 
 export function PageHeader({ title, eyebrow, children }: { title: string; eyebrow?: ReactNode; children?: ReactNode }) {
@@ -159,7 +159,7 @@ export function Dial({ label, value, detail, percent }: { label: string; value: 
   const filled = (Math.min(100, Math.max(0, percent)) / 100) * length
   return (
     <div className="flex min-w-0 flex-col items-center text-center">
-      <div className="relative aspect-square w-full max-w-36">
+      <div className="@container relative aspect-square w-full max-w-36">
         <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90" aria-hidden="true">
           <circle cx="50" cy="50" r={r} fill="none" stroke="var(--color-line)" strokeWidth="5" />
           {filled > 0 && (
@@ -177,7 +177,7 @@ export function Dial({ label, value, detail, percent }: { label: string; value: 
           )}
         </svg>
         <div className="absolute inset-0 grid place-items-center">
-          <span className="numeral text-[clamp(1.25rem,6vw,2rem)]">{value}</span>
+          <span className="numeral text-[clamp(1.125rem,24cqw,2rem)]">{value}</span>
         </div>
       </div>
       <div className="eyebrow mt-3 text-ink-2">{label}</div>
