@@ -30,6 +30,9 @@ ingress:
   - service: http_status:404
 ```
 
+This publishes the whole app, including registration. To publish only the Muse
+connector, use the `path` rule in `docs/MUSE.md`.
+
 LAN access continues to work at `http://<pi-ip>:8080`.
 
 ## Backups

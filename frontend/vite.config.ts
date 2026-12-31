@@ -15,7 +15,7 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       workbox: {
-        navigateFallbackDenylist: [/^\/api\//, /^\/media\//],
+        navigateFallbackDenylist: [/^\/mcp/, /^\/api\//, /^\/media\//],
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
       },
       manifest: {

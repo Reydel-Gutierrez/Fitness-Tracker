@@ -12,6 +12,7 @@ from app.api import (
     auth_router,
     body_router,
     checkins_router,
+    connector_router,
     exercises_router,
     export_router,
     goals_router,
@@ -22,10 +23,12 @@ from app.api import (
     sessions_router,
     workouts_router,
 )
+from app.connector.endpoint import endpoint as connector_endpoint
 from app.config import get_settings
 from app.database.base import Base
 from app.database.session import SessionLocal, engine
 from app.services.exercise_images import ensure_local_images, get_images_dir
+from starlette.routing import Route
 import app.models  # noqa: F401
 
 
@@ -56,7 +59,8 @@ async def lifespan(_app: FastAPI):
     if os.getenv("FITNESS_TESTING") != "1":
         Base.metadata.create_all(bind=engine)
         seed_if_needed()
-    yield
+    async with connector_endpoint.run():
+        yield
 
 
 settings = get_settings()
@@ -84,6 +88,9 @@ app.include_router(checkins_router)
 app.include_router(reports_router)
 app.include_router(analytics_router)
 app.include_router(export_router)
+app.include_router(connector_router)
+# A plain ASGI route: methods and the connector key are checked inside.
+app.router.routes.append(Route("/mcp", connector_endpoint, include_in_schema=False))
 
 
 @app.get("/api/health")

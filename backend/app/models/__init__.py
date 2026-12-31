@@ -1,5 +1,6 @@
 from app.models.body import BodyMeasurement
 from app.models.checkin import ProgressionRecommendation, WeeklyCheckIn, WeeklyReport
+from app.models.connector import ConnectorKey
 from app.models.exercise import Exercise
 from app.models.goal import Goal
 from app.models.nutrition import Food, NutritionEntry, NutritionTarget
@@ -29,5 +30,6 @@ __all__ = [
     "NutritionTarget",
     "WeeklyCheckIn",
     "WeeklyReport",
+    "ConnectorKey",
     "ProgressionRecommendation",
 ]

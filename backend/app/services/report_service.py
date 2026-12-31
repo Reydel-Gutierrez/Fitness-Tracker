@@ -216,21 +216,20 @@ def build_weekly_report(db: Session, user: User, day: date | None = None) -> dic
                 )
 
     # body
-    def latest_measurement(before: date, after: date | None = None) -> BodyMeasurement | None:
-        stmt = select(BodyMeasurement).where(BodyMeasurement.user_id == user.id, BodyMeasurement.measured_on <= before)
-        if after:
-            stmt = stmt.where(BodyMeasurement.measured_on >= after)
-        return db.scalars(stmt.order_by(BodyMeasurement.measured_on.desc(), BodyMeasurement.id.desc())).first()
-
-    this_m = latest_measurement(end, start) or latest_measurement(end)
-    last_m = latest_measurement(prev_end, prev_start) or (latest_measurement(start - timedelta(days=1)) if this_m else None)
-
-    weight_now = kg_to_display(this_m.weight_kg, wu) if this_m and this_m.weight_kg else None
-    weight_prev = kg_to_display(last_m.weight_kg, wu) if last_m and last_m.weight_kg else None
     from app.lib.units import cm_to_display
 
-    waist_now = cm_to_display(this_m.waist_cm, lu) if this_m else None
-    waist_prev = cm_to_display(last_m.waist_cm, lu) if last_m else None
+    def latest_value(column, before: date) -> float | None:
+        """Newest value of one field. Weight and waist are often logged as separate entries."""
+        stmt = select(column).where(
+            BodyMeasurement.user_id == user.id, BodyMeasurement.measured_on <= before, column.is_not(None)
+        )
+        return db.scalars(stmt.order_by(BodyMeasurement.measured_on.desc(), BodyMeasurement.id.desc())).first()
+
+    def now_and_before(column) -> tuple[float | None, float | None]:
+        return latest_value(column, end), latest_value(column, start - timedelta(days=1))
+
+    weight_now, weight_prev = (kg_to_display(v, wu) for v in now_and_before(BodyMeasurement.weight_kg))
+    waist_now, waist_prev = (cm_to_display(v, lu) for v in now_and_before(BodyMeasurement.waist_cm))
 
     weights_7 = db.scalars(
         select(BodyMeasurement).where(
