@@ -102,6 +102,17 @@ MEDIA = get_images_dir()
 MEDIA.mkdir(parents=True, exist_ok=True)
 app.mount("/media/exercises", StaticFiles(directory=MEDIA), name="exercise-images")
 
+def static_file(root: Path, requested: str) -> Path | None:
+    """Return the requested file only if it is really inside root (no "..", no absolute paths)."""
+    try:
+        candidate = (root / requested).resolve()
+        if candidate.is_relative_to(root.resolve()) and candidate.is_file():
+            return candidate
+    except (OSError, ValueError):
+        pass
+    return None
+
+
 STATIC = Path(__file__).resolve().parent.parent / "static"
 if STATIC.exists():
     assets = STATIC / "assets"
@@ -112,7 +123,7 @@ if STATIC.exists():
     def spa(full_path: str):
         if full_path.startswith("media/"):
             raise HTTPException(status_code=404)
-        candidate = STATIC / full_path
-        if full_path and candidate.is_file():
+        candidate = static_file(STATIC, full_path)
+        if candidate:
             return FileResponse(candidate)
         return FileResponse(STATIC / "index.html")
