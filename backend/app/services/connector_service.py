@@ -2,14 +2,13 @@
 
 import hashlib
 import secrets
-from datetime import date, datetime, timedelta, timezone, tzinfo
-from zoneinfo import ZoneInfo
+from datetime import date, timedelta, tzinfo
 
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.lib.time import as_utc, utcnow
+from app.lib.time import as_utc, profile_today, profile_zone, utcnow, zone_named
 from app.models.connector import ConnectorKey
 from app.models.user import User
 from app.services.units_service import get_or_create_profile
@@ -42,7 +41,7 @@ def list_keys(db: Session, user: User) -> list[dict]:
 def create_key(db: Session, user: User, name: str, timezone_name: str | None = None) -> dict:
     """The full key is in this response only."""
     if timezone_name:
-        if not _zone(timezone_name):
+        if not zone_named(timezone_name):
             raise HTTPException(400, "Unknown time zone")
         get_or_create_profile(db, user).timezone = timezone_name
     key = KEY_PREFIX + secrets.token_urlsafe(32)
@@ -74,19 +73,9 @@ def user_id_for_key(db: Session, key: str) -> int | None:
     return row.user_id
 
 
-def _zone(name: str | None) -> tzinfo | None:
-    if not name:
-        return None
-    try:
-        return ZoneInfo(name)
-    except (KeyError, ValueError, OSError):
-        return None
-
-
 def user_zone(db: Session, user: User) -> tzinfo:
-    """The user's time zone, or the server's when it is not known."""
-    return _zone(get_or_create_profile(db, user).timezone) or datetime.now().astimezone().tzinfo or timezone.utc
+    return profile_zone(get_or_create_profile(db, user))
 
 
 def user_today(db: Session, user: User) -> date:
-    return datetime.now(user_zone(db, user)).date()
+    return profile_today(get_or_create_profile(db, user))

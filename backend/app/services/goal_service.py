@@ -1,9 +1,8 @@
-from datetime import date
-
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.lib.time import profile_today
 from app.models.goal import Goal
 from app.models.user import User
 from app.schemas.body import GoalIn
@@ -52,7 +51,7 @@ def create_goal(db: Session, user: User, payload: GoalIn) -> dict:
         current_value=payload.current_value if payload.current_value is not None else payload.start_value,
         target_value=payload.target_value,
         unit=payload.unit,
-        start_date=payload.start_date or date.today(),
+        start_date=payload.start_date or profile_today(user.profile),
         target_date=payload.target_date,
         status=payload.status or "active",
         measurement_field=payload.measurement_field,

@@ -316,6 +316,8 @@ function ExerciseBlock({
         </div>
       </div>
 
+      {ex.notes && <p className="mb-3 text-sm leading-relaxed whitespace-pre-line text-ink-2">{ex.notes}</p>}
+
       {ex.suggestion && ex.suggestion.status === 'pending' && (
         <div className="mb-4 rounded-control border border-line bg-bg-overlay p-3 text-sm">
           <div className="font-medium">
@@ -353,7 +355,7 @@ function ExerciseBlock({
                     <div className={cn('font-medium', set.completed && 'text-muted')} title={set.target_effort || undefined}>
                       {set.skipped ? 'Skipped' : (
                         <>
-                          {set.target_reps ?? '—'}
+                          {set.max_reps && set.max_reps !== set.target_reps && set.min_reps === set.target_reps ? `${set.min_reps}–${set.max_reps}` : (set.target_reps ?? '—')}
                           {set.target_rpe ? `, RPE ${set.target_rpe}` : ' reps'}
                         </>
                       )}
@@ -454,7 +456,12 @@ function CardioBlock({ ex, onCardio }: { ex: PerformedExercise; onCardio: (body:
   return (
     <div className="space-y-3">
       <div className="text-sm text-muted">
-        Target: {cardio?.target_duration_seconds ? formatDuration(cardio.target_duration_seconds) : '—'} {cardio?.target_effort || ''}
+        Target:{' '}
+        {[
+          cardio?.target_duration_seconds && formatDuration(cardio.target_duration_seconds),
+          cardio?.target_distance_m && `${formatNumber(cardio.target_distance_m / 1000, 2)} km`,
+          cardio?.target_effort,
+        ].filter(Boolean).join(' · ') || '—'}
         {ex.previous_cardio?.duration_seconds ? ` · Last ${formatDuration(ex.previous_cardio.duration_seconds)}` : ''}
       </div>
       <div className="grid grid-cols-2 gap-2">

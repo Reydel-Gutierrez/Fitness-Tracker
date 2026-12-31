@@ -140,7 +140,7 @@ this repo. The app works on the LAN without Cloudflare.
 
 ## Muse
 
-Meta's Muse can read reports and add entries through the connector at `/mcp`,
+Meta's Muse can read your data, plan workouts and manage entries through the connector at `/mcp`,
 using a key from Settings. See `docs/MUSE.md`.
 
 ## Testing

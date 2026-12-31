@@ -8,11 +8,11 @@ from app.database.session import get_db
 from app.lib.security import get_current_user
 from app.models.user import User
 from app.schemas.session import CardioIn, PerformedSetIn, SessionCreateIn
+from app.services.schedule_service import calendar_items, cancel_planned
 from app.services.session_service import (
     active_session,
     add_exercise,
     add_set,
-    calendar_items,
     finish_session,
     get_session,
     list_sessions,
@@ -54,6 +54,12 @@ def get_active(db: Session = Depends(get_db), user: User = Depends(get_current_u
 @router.get("/calendar")
 def calendar(start: date, end: date, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> list[dict]:
     return calendar_items(db, user, start, end)
+
+
+@router.delete("/planned/{planned_id}")
+def cancel(planned_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    cancel_planned(db, user, planned_id)
+    return {"ok": True}
 
 
 @router.post("")

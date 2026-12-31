@@ -4,7 +4,7 @@ import { addDays, format, startOfWeek } from 'date-fns'
 import { Check, ChevronRight, Play } from 'lucide-react'
 import { Button, Card, Dial, Empty, Loading, Metric, Page, PageHeader, SectionTitle } from '@/components/ui'
 import { api } from '@/lib/api'
-import { cn, formatDate, formatNumber, percentOf, withoutWeekday } from '@/lib/utils'
+import { cn, formatDate, formatNumber, percentOf, titleCase, withoutWeekday } from '@/lib/utils'
 import { useAuth } from '@/hooks/useAuth'
 import { ExercisePicker } from '@/features/exercises/ExercisePicker'
 import { ExerciseImage } from '@/features/exercises/ExerciseImage'
@@ -14,9 +14,9 @@ import { useState } from 'react'
 type TodayData = {
   date: string
   is_rest_day: boolean
-  planned_workout: { template_id: number; name_override: string | null; template: { name: string; exercises: TemplateExercise[]; estimated_duration_minutes: number | null } | null } | null
+  planned_workout: { template_id: number; program_id: number | null; name_override: string | null; location: string | null; template: { name: string; notes: string | null; exercises: TemplateExercise[]; estimated_duration_minutes: number | null } | null } | null
   existing_sessions: { id: number; name: string; status: string; source: string }[]
-  active_session: { id: number } | null
+  active_session: { id: number; name: string; scheduled_date: string } | null
   nutrition: { totals: { calories: number; protein_g: number }; target: { calories: number; protein_g: number } }
   body: { weight: number | null } | null
   avg_7d: number | null
@@ -28,7 +28,7 @@ type TodayData = {
 export function TodayPage() {
   const nav = useNavigate()
   const { profile } = useAuth()
-  const { data } = useQuery({ queryKey: ['today'], queryFn: () => api.get<TodayData>('/api/analytics/today') })
+  const { data } = useQuery({ queryKey: ['today'], queryFn: () => api.get<TodayData>('/api/analytics/today'), refetchOnWindowFocus: true })
   const [quick, setQuick] = useState(false)
   const [quickIds, setQuickIds] = useState<number[]>([])
 
@@ -36,13 +36,17 @@ export function TodayPage() {
   const plannedName = data.planned_workout?.template?.name || data.planned_workout?.name_override
   const exercises = data.planned_workout?.template?.exercises || []
   const minutes = data.planned_workout?.template?.estimated_duration_minutes
-  const inProgress = data.active_session || data.existing_sessions.find((s) => s.status === 'in_progress')
+  const startedToday = data.existing_sessions.find((s) => s.status === 'in_progress')
+  // A workout left open on an earlier day must not hide today's plan.
+  const leftOpen = !startedToday && data.planned_workout ? data.active_session : null
+  const inProgress = startedToday || (leftOpen ? null : data.active_session)
   const { totals, target } = data.nutrition
 
   async function startPlanned() {
     if (!data?.planned_workout) return
     const session = await api.post<{ id: number }>('/api/sessions', {
       template_id: data.planned_workout.template_id,
+      program_id: data.planned_workout.program_id,
       source: 'scheduled',
     })
     nav(`/gym/${session.id}`)
@@ -65,6 +69,16 @@ export function TodayPage() {
         >
           Your weekly check-in is due
           <ChevronRight size={18} className="text-muted" />
+        </Link>
+      )}
+
+      {leftOpen && (
+        <Link
+          to={`/gym/${leftOpen.id}`}
+          className="mb-4 flex min-h-12 items-center justify-between gap-3 rounded-card border border-line bg-bg-raised px-4 text-sm font-medium hover:bg-bg-overlay"
+        >
+          <span className="min-w-0 truncate">Not finished: {leftOpen.name}, {formatDate(leftOpen.scheduled_date)}</span>
+          <ChevronRight size={18} className="shrink-0 text-muted" />
         </Link>
       )}
 
@@ -95,7 +109,11 @@ export function TodayPage() {
               <h2 className="mt-2 text-[2rem] leading-[1.05] font-semibold tracking-[-0.035em] text-balance">{withoutWeekday(plannedName || 'Workout')}</h2>
               <p className="tabular mt-2 text-sm text-muted">
                 {exercises.length} exercises · {minutes || '—'} min
+                {data.planned_workout?.location && ` · ${titleCase(data.planned_workout.location)}`}
               </p>
+              {data.planned_workout?.template?.notes && (
+                <p className="mt-3 text-sm leading-relaxed whitespace-pre-line text-ink-2">{data.planned_workout.template.notes}</p>
+              )}
               <ul className="my-5 divide-y divide-line border-y border-line">
                 {exercises.slice(0, 4).map((ex, i) => (
                   <li key={ex.id ?? i} className="flex items-center gap-3 py-2.5">
@@ -185,6 +203,7 @@ function WeekStrip({ today }: { today: string }) {
   const { data: items = [] } = useQuery({
     queryKey: ['calendar', start, end],
     queryFn: () => api.get<CalendarItem[]>(`/api/sessions/calendar?start=${start}&end=${end}`),
+    refetchOnWindowFocus: true,
   })
   const planned = items.filter((i) => i.status !== 'cancelled')
   const done = planned.filter((i) => i.status === 'completed').length

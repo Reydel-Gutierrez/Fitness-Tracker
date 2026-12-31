@@ -5,11 +5,19 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.analytics.calculations import change, moving_average, pct_change
-from app.lib.time import utcnow
+from app.lib.time import profile_today
 from app.models.body import BodyMeasurement
+from app.models.checkin import WeeklyCheckIn
 from app.models.user import User
 from app.schemas.body import MeasurementIn
-from app.services.units_service import apply_measurement_input, get_or_create_profile, measurement_to_dict
+from app.services.units_service import (
+    MEASURE_FIELDS,
+    apply_measurement_input,
+    get_or_create_profile,
+    measurement_to_dict,
+    to_cm,
+    to_kg,
+)
 
 
 DISPLAY_KEYS = [
@@ -82,10 +90,36 @@ def create_measurement(db: Session, user: User, payload: MeasurementIn, source: 
     return serialize_measurement(row, profile, prev, first)
 
 
+def set_measurements(row: BodyMeasurement, changes: dict, profile) -> None:
+    """Set only the fields in `changes`, given in the user's units."""
+    convert = {"weight": to_kg, "length": to_cm, "percent": lambda value, _: value}
+    for key, column, kind in MEASURE_FIELDS:
+        if key in changes:
+            setattr(row, column, convert[kind](changes[key], profile))
+
+
+def update_measurement(
+    db: Session, user: User, measurement_id: int, changes: dict, day: date | None = None, notes: str | None = None
+) -> dict:
+    row = db.get(BodyMeasurement, measurement_id)
+    if not row or row.user_id != user.id:
+        raise HTTPException(404, "Measurement not found")
+    set_measurements(row, changes, get_or_create_profile(db, user))
+    if day:
+        row.measured_on = day
+    if notes is not None:
+        row.notes = notes or None
+    db.commit()
+    return next(m for m in list_measurements(db, user) if m["id"] == measurement_id)
+
+
 def delete_measurement(db: Session, user: User, measurement_id: int) -> None:
     row = db.get(BodyMeasurement, measurement_id)
     if not row or row.user_id != user.id:
         raise HTTPException(404, "Measurement not found")
+    db.query(WeeklyCheckIn).filter(WeeklyCheckIn.body_measurement_id == row.id).update(
+        {"body_measurement_id": None}, synchronize_session=False
+    )
     db.delete(row)
     db.commit()
 
@@ -106,7 +140,7 @@ def body_stats(db: Session, user: User) -> dict:
         }
     latest = serialize_measurement(rows[-1], profile, rows[-2] if len(rows) > 1 else None, rows[0])
     weights = [(r.measured_on, r.weight_kg) for r in rows if r.weight_kg is not None]
-    today = date.today()
+    today = profile_today(profile)
     last7 = [w for d, w in weights if d >= today - timedelta(days=6)]
     last30 = [w for d, w in weights if d >= today - timedelta(days=29)]
     avg7 = moving_average(last7, 7)

@@ -4,6 +4,7 @@ from app.models.connector import ConnectorKey
 from app.models.exercise import Exercise
 from app.models.goal import Goal
 from app.models.nutrition import Food, NutritionEntry, NutritionTarget
+from app.models.plan import PlannedWorkout
 from app.models.profile import UserProfile
 from app.models.program import Program, ProgramWorkout
 from app.models.session import CardioPerformance, PerformedExercise, PerformedSet, WorkoutSession
@@ -21,6 +22,7 @@ __all__ = [
     "PrescribedSet",
     "Program",
     "ProgramWorkout",
+    "PlannedWorkout",
     "WorkoutSession",
     "PerformedExercise",
     "PerformedSet",

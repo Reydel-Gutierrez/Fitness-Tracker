@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.analytics.calculations import epley_1rm, pct_change, set_volume
-from app.lib.time import week_end, week_start
+from app.lib.time import profile_today, week_end, week_start
 from app.lib.units import kg_to_display
 from app.models.body import BodyMeasurement
 from app.models.checkin import WeeklyCheckIn, WeeklyReport
@@ -15,7 +15,8 @@ from app.models.nutrition import NutritionEntry, NutritionTarget
 from app.models.session import PerformedExercise, PerformedSet, WorkoutSession
 from app.models.user import User
 from app.schemas.nutrition import CheckInIn
-from app.services.body_service import create_measurement, serialize_measurement
+from app.services.schedule_service import planned_between
+from app.services.body_service import create_measurement, set_measurements, serialize_measurement
 from app.services.units_service import get_or_create_profile, measurement_to_dict
 
 
@@ -26,7 +27,7 @@ def _range(day: date) -> tuple[date, date]:
 
 def create_checkin(db: Session, user: User, payload: CheckInIn) -> dict:
     profile = get_or_create_profile(db, user)
-    checkin_date = payload.checkin_date or date.today()
+    checkin_date = payload.checkin_date or profile_today(profile)
     start = week_start(checkin_date)
     existing = db.scalars(
         select(WeeklyCheckIn).where(WeeklyCheckIn.user_id == user.id, WeeklyCheckIn.week_start == start)
@@ -90,6 +91,23 @@ def list_checkins(db: Session, user: User) -> list[dict]:
     return out
 
 
+def update_checkin(db: Session, user: User, day: date, changes: dict, measurements: dict) -> dict:
+    """Correct the check-in of the day's week. Both dicts hold only what changes."""
+    row = db.scalars(
+        select(WeeklyCheckIn).where(WeeklyCheckIn.user_id == user.id, WeeklyCheckIn.week_start == week_start(day))
+    ).first()
+    if not row:
+        raise HTTPException(404, "That week has no check-in yet")
+    for field, value in changes.items():
+        setattr(row, field, value or None)
+    if measurements:
+        if not row.body_measurement:
+            row.body_measurement = BodyMeasurement(user_id=user.id, measured_on=row.checkin_date, source="checkin")
+        set_measurements(row.body_measurement, measurements, get_or_create_profile(db, user))
+    db.commit()
+    return next(c for c in list_checkins(db, user) if c["id"] == row.id)
+
+
 def _sessions_in(db: Session, user_id: int, start: date, end: date) -> list[WorkoutSession]:
     return db.scalars(
         select(WorkoutSession)
@@ -127,7 +145,7 @@ def _fmt(n: float | None, digits: int = 1) -> str:
 
 def build_weekly_report(db: Session, user: User, day: date | None = None) -> dict:
     profile = get_or_create_profile(db, user)
-    day = day or date.today()
+    day = day or profile_today(profile)
     start, end = _range(day)
     prev_start, prev_end = start - timedelta(days=7), end - timedelta(days=7)
     wu = profile.weight_unit or "lb"
@@ -138,15 +156,7 @@ def build_weekly_report(db: Session, user: User, day: date | None = None) -> dic
     completed = [s for s in this_sessions if s.status == "completed"]
     last_completed = [s for s in last_sessions if s.status == "completed"]
 
-    from app.services.program_service import active_program
-
-    program = active_program(db, user)
-    scheduled_count = 0
-    if program:
-        cur = start
-        while cur <= end:
-            scheduled_count += sum(1 for w in program["workouts"] if w["weekday"] == cur.weekday())
-            cur += timedelta(days=1)
+    scheduled_count = len(planned_between(db, user, start, end))
     adherence = (len(completed) / scheduled_count * 100) if scheduled_count else None
 
     volume = _volume(this_sessions)
@@ -374,7 +384,7 @@ def build_weekly_report(db: Session, user: User, day: date | None = None) -> dic
 def get_report(db: Session, user: User, week: date | None = None, refresh: bool = True) -> dict:
     if refresh:
         return build_weekly_report(db, user, week)
-    start = week_start(week or date.today())
+    start = week_start(week or profile_today(user.profile))
     row = db.scalars(
         select(WeeklyReport).where(WeeklyReport.user_id == user.id, WeeklyReport.week_start == start)
     ).first()

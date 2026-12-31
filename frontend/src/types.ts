@@ -175,9 +175,13 @@ export const EQUIPMENT = [
 export const EXERCISE_TYPES = ['strength', 'bodyweight', 'cardio', 'timed', 'distance'] as const
 
 export type CalendarItem = {
+  /** The planned workout, or null for one that was not planned. */
+  id: string | null
   date: string
   name: string
   status: string
   session_id: number | null
+  template_id: number | null
+  location: string | null
   kind: string
 }

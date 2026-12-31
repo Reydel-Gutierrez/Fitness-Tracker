@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.analytics.calculations import epley_1rm, set_volume
-from app.lib.time import week_start
+from app.lib.time import profile_today, week_start
 from app.lib.units import kg_to_display
 from app.models.body import BodyMeasurement
 from app.models.exercise import Exercise
@@ -14,14 +14,13 @@ from app.models.session import PerformedExercise, PerformedSet, WorkoutSession
 from app.models.user import User
 from app.services.body_service import body_stats
 from app.services.nutrition_service import day_nutrition
-from app.services.program_service import active_program
-from app.services.session_service import active_session, calendar_items, list_sessions
+from app.services.schedule_service import planned_between, workout_for
+from app.services.session_service import active_session
 from app.services.units_service import get_or_create_profile
 from app.services.workout_service import _load_template
 
 
-def _cutoff(range_key: str) -> date | None:
-    today = date.today()
+def _cutoff(range_key: str, today: date) -> date | None:
     mapping = {
         "7d": 6,
         "30d": 29,
@@ -39,7 +38,7 @@ def _cutoff(range_key: str) -> date | None:
 def dashboard(db: Session, user: User, range_key: str = "30d") -> dict:
     profile = get_or_create_profile(db, user)
     wu = profile.weight_unit
-    today = date.today()
+    today = profile_today(profile)
     start_week = week_start(today)
     body = body_stats(db, user)
     nutrition = day_nutrition(db, user, today)
@@ -54,14 +53,8 @@ def dashboard(db: Session, user: User, range_key: str = "30d") -> dict:
         .order_by(WorkoutSession.scheduled_date.asc())
     ).all()
     week_sessions = [s for s in sessions if s.scheduled_date >= start_week and s.status == "completed"]
-    program = active_program(db, user)
-    scheduled = 0
-    if program:
-        cur = start_week
-        while cur <= today:
-            scheduled += sum(1 for w in program["workouts"] if w["weekday"] == cur.weekday())
-            cur += timedelta(days=1)
-    cutoff = _cutoff(range_key)
+    scheduled = len(planned_between(db, user, start_week, today))
+    cutoff = _cutoff(range_key, profile_today(profile))
     filtered = [s for s in sessions if cutoff is None or s.scheduled_date >= cutoff]
 
     volume_by_week: dict[str, float] = {}
@@ -135,13 +128,6 @@ def dashboard(db: Session, user: User, range_key: str = "30d") -> dict:
         .limit(1)
     ).first()
 
-    today_template = None
-    if program:
-        for w in program["workouts"]:
-            if w["weekday"] == today.weekday():
-                today_template = w
-                break
-
     return {
         "cards": {
             "body_weight": body["current"]["weight"] if body.get("current") else None,
@@ -185,7 +171,7 @@ def dashboard(db: Session, user: User, range_key: str = "30d") -> dict:
         if measurements
         else None,
         "nutrition_today": nutrition,
-        "today_workout": today_template,
+        "today_workout": workout_for(db, user, today),
         "active_session": active_session(db, user),
         "range": range_key,
     }
@@ -193,8 +179,7 @@ def dashboard(db: Session, user: User, range_key: str = "30d") -> dict:
 
 def today_view(db: Session, user: User) -> dict:
     profile = get_or_create_profile(db, user)
-    today = date.today()
-    program = active_program(db, user)
+    today = profile_today(profile)
     nutrition = day_nutrition(db, user, today)
     body = body_stats(db, user)
     goals = db.scalars(select(Goal).where(Goal.user_id == user.id, Goal.status == "active")).all()
@@ -204,12 +189,7 @@ def today_view(db: Session, user: User) -> dict:
             WorkoutSession.scheduled_date == today,
         )
     ).all()
-    planned = None
-    if program:
-        for w in program["workouts"]:
-            if w["weekday"] == today.weekday():
-                planned = w
-                break
+    planned = workout_for(db, user, today)
     is_rest = planned is None
     return {
         "date": today.isoformat(),
@@ -242,7 +222,7 @@ def progress_view(db: Session, user: User, range_key: str = "30d") -> dict:
     profile = get_or_create_profile(db, user)
     wu = profile.weight_unit
     lu = profile.length_unit
-    cutoff = _cutoff(range_key)
+    cutoff = _cutoff(range_key, profile_today(profile))
     body = body_stats(db, user)
     sessions = db.scalars(
         select(WorkoutSession)

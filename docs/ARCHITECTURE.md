@@ -20,6 +20,10 @@ reloads the workout. Rest timers use `Date.now()` end timestamps in `localStorag
 
 Assistants such as Muse use the MCP server at `/mcp` (`backend/app/connector`). It runs
 in the same process, checks a connector key, and calls the same services as the API.
-Its tools only read or add.
+Every tool is marked as reading, adding or changing data.
+
+`schedule_service` decides what is planned for a date: the active program's weekday, unless a
+`planned_workouts` row moves, changes or cancels that day, plus workouts planned for that date only.
+Dates follow the time zone in the user's profile, or the server's when it is not set.
 
 Units: stored metric (kg/cm) internally; displayed using the profile unit preference.

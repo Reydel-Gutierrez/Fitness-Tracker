@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, isSameMonth, startOfMonth, startOfWeek } from 'date-fns'
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, Trophy } from 'lucide-react'
@@ -95,6 +95,15 @@ export function CalendarPage() {
     queryKey: ['calendar', start, end],
     queryFn: () => api.get<CalendarItem[]>(`/api/sessions/calendar?start=${start}&end=${end}`),
     placeholderData: keepPreviousData,
+    refetchOnWindowFocus: true,
+  })
+  const qc = useQueryClient()
+  const remove = useMutation({
+    mutationFn: (id: string) => api.del(`/api/sessions/planned/${id}`),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['today'] })
+      return qc.invalidateQueries({ queryKey: ['calendar'] })
+    },
   })
   const today = format(new Date(), 'yyyy-MM-dd')
   const days = eachDayOfInterval({ start: startOfWeek(month, { weekStartsOn: 1 }), end: endOfWeek(endOfMonth(month), { weekStartsOn: 1 }) })
@@ -173,7 +182,16 @@ export function CalendarPage() {
             return item.session_id ? (
               <Link key={i} to={`/history/${item.session_id}`} className={cn(box, 'hover:bg-bg-overlay')}>{row}</Link>
             ) : (
-              <div key={i} className={box}>{row}</div>
+              <div key={i} className={box}>
+                {item.id?.startsWith('plan-') ? (
+                  <Link to={`/workouts/${item.template_id}`} className="flex h-full min-w-0 flex-1 items-center justify-between gap-3">{row}</Link>
+                ) : row}
+                {item.id && item.date >= today && (
+                  <Button variant="ghost" size="sm" disabled={remove.isPending} aria-label={`Take ${item.name} off this day`} onClick={() => remove.mutate(item.id!)}>
+                    Take off
+                  </Button>
+                )}
+              </div>
             )
           })}
         </div>

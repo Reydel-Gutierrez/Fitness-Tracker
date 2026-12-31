@@ -10,7 +10,7 @@ const QUERY = ['connector-keys']
 
 const day = (value: string) => new Date(value).toLocaleDateString(undefined, { dateStyle: 'medium' })
 
-/** Create and remove the keys that let an outside assistant read and add data. */
+/** Create and remove the keys that let an outside assistant use the account's data. */
 export function ConnectorCard() {
   const client = useQueryClient()
   const keys = useQuery({ queryKey: QUERY, queryFn: () => api.get<ConnectorKey[]>('/api/connector-keys') })
@@ -54,8 +54,8 @@ export function ConnectorCard() {
     <Card>
       <SectionTitle>Muse</SectionTitle>
       <p className="text-sm leading-relaxed text-muted">
-        A key lets Muse read your reports and add meals, measurements, check-ins and workouts. It can’t edit or delete
-        anything. What Muse reads is sent to Meta.
+        A key lets Muse read your data, plan and change workouts, and add, correct or delete entries, goals and settings.
+        What Muse reads is sent to Meta.
       </p>
 
       {created && (

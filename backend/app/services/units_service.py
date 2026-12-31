@@ -1,9 +1,7 @@
-from datetime import date
-
 from sqlalchemy.orm import Session
 
 from app.lib.units import cm_to_display, display_to_cm, display_to_kg, kg_to_display
-from app.lib.time import utcnow, week_start
+from app.lib.time import profile_today
 from app.models.body import BodyMeasurement
 from app.models.profile import UserProfile
 from app.models.user import User
@@ -74,7 +72,7 @@ def measurement_to_dict(row: BodyMeasurement, profile: UserProfile | None, extra
 
 
 def apply_measurement_input(row: BodyMeasurement, payload, profile: UserProfile | None, source: str = "manual") -> None:
-    row.measured_on = payload.measured_on or date.today()
+    row.measured_on = payload.measured_on or profile_today(profile)
     row.weight_kg = to_kg(payload.weight, profile)
     row.body_fat_pct = payload.body_fat_pct
     row.waist_cm = to_cm(payload.waist, profile)

@@ -1,7 +1,6 @@
 import csv
 import io
 import json
-from datetime import date
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -15,6 +14,7 @@ from app.models.session import PerformedExercise, PerformedSet, WorkoutSession
 from app.models.user import User
 from app.models.workout import WorkoutTemplate
 from app.services.units_service import get_or_create_profile, measurement_to_dict
+from app.lib.time import profile_today
 from app.lib.units import kg_to_display
 
 
@@ -35,7 +35,7 @@ def export_json(db: Session, user: User) -> dict:
     goals = db.scalars(select(Goal).where(Goal.user_id == user.id)).all()
     custom_ex = db.scalars(select(Exercise).where(Exercise.user_id == user.id)).all()
     return {
-        "exported_on": date.today().isoformat(),
+        "exported_on": profile_today(profile).isoformat(),
         "user": {"email": user.email, "name": user.name},
         "profile": {
             "primary_goal": profile.primary_goal,

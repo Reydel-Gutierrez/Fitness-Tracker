@@ -1,4 +1,3 @@
-from datetime import date
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
@@ -15,7 +14,6 @@ from app.services.export_service import (
     export_sessions_csv,
     export_sets_csv,
 )
-from app.services.session_service import calendar_items
 
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
 

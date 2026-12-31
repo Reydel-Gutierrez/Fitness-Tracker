@@ -3,13 +3,24 @@
 The app has a built-in connector (an MCP server) at `/mcp`. Meta's Muse, or any
 other assistant that supports MCP over streamable HTTP, can use it with a key.
 
-| It can read | It can add | It can't |
-| --- | --- | --- |
-| Weekly reports and progress | Meals | Edit or delete an entry |
-| Any day's log, goals and targets | Weight and measurements | Replace a weekly check-in |
-| Workouts and exercises | Weekly check-ins, finished workouts | Export data or change settings |
+| Area | What it can do |
+| --- | --- |
+| Planned workouts | See, create, change, move, cancel and complete a workout on a date |
+| Weekly program and library | See and change the weekdays, and add, change or delete library workouts |
+| Logs | Read, add, correct and delete meals, measurements, check-ins and workouts |
+| Goals and targets | Read, add, change and delete goals, and change the nutrition target |
+| Settings | Primary goal, check-in day, units and time zone |
+| Exercises | Search the library and add custom exercises |
 
-What Muse reads is sent to Meta.
+It can't export data, manage keys, or see or change your email and password.
+
+A workout planned for a date shows on Today and in the calendar, ready to start.
+The weekly program stays the same, so moving or cancelling one Monday does not
+affect the next. If a date already has a workout, Muse is told to ask you whether
+to replace it or do both.
+
+Deleting is permanent. Muse is told to get your yes first, but the app can't check
+that it did, so keep backups. What Muse reads is sent to Meta.
 
 ## 1. Give the connector a public address
 
@@ -55,10 +66,11 @@ Send Muse this message with your address:
 Enter the key only in the secure prompt, not in the chat. Then try "log 2 eggs
 for breakfast, 140 calories" and check that it appears under Nutrition.
 
-These steps follow third-party guides, and Muse changes often. The connector has
-been tested with the official MCP client, not with Muse itself.
+These steps follow third-party guides, and Muse changes often. After an
+update that adds tools, ask Muse to refresh the connector's tool list. The key
+stays the same.
 
 ## Turn it off
 
 Choose **Turn off** next to the key in Settings. It stops working immediately.
-Entries that Muse added stay in the app.
+What Muse added or changed stays in the app.

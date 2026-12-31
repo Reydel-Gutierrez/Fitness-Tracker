@@ -8,7 +8,7 @@ from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 from starlette.types import Receive, Scope, Send
 
-from app.connector import tools
+from app.connector import editing, planning, tools  # noqa: F401 - the first two register their tools
 from app.services.connector_service import user_id_for_key
 
 

@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
+from app.lib.time import profile_today
 from app.lib.security import get_current_user
 from app.models.user import User
 from app.schemas.nutrition import FoodIn, NutritionEntryIn, NutritionTargetIn
@@ -23,7 +24,7 @@ router = APIRouter(prefix="/api/nutrition", tags=["nutrition"])
 
 @router.get("/day")
 def get_day(day: date | None = None, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    return day_nutrition(db, user, day or date.today())
+    return day_nutrition(db, user, day or profile_today(user.profile))
 
 
 @router.get("/foods")

@@ -1,8 +1,9 @@
 from fastapi import HTTPException
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from app.models.user import User
+from app.models.plan import PLAN_TEMPLATE, PlannedWorkout
 from app.models.program import ProgramWorkout
 from app.models.session import WorkoutSession
 from app.models.workout import PrescribedSet, WorkoutTemplate, WorkoutTemplateExercise
@@ -72,7 +73,7 @@ def list_templates(db: Session, user: User) -> list[dict]:
             selectinload(WorkoutTemplate.exercises).selectinload(WorkoutTemplateExercise.sets),
             selectinload(WorkoutTemplate.exercises).selectinload(WorkoutTemplateExercise.exercise),
         )
-        .where(WorkoutTemplate.user_id == user.id)
+        .where(WorkoutTemplate.user_id == user.id, WorkoutTemplate.created_from != PLAN_TEMPLATE)
         .order_by(WorkoutTemplate.name.asc())
     ).all()
     return [serialize_template(t, profile) for t in rows]
@@ -119,7 +120,8 @@ def _replace_exercises(db: Session, template: WorkoutTemplate, payload: WorkoutT
         template.exercises.append(te)
 
 
-def create_template(db: Session, user: User, payload: WorkoutTemplateIn, created_from: str = "manual") -> dict:
+def add_template(db: Session, user: User, payload: WorkoutTemplateIn, created_from: str) -> WorkoutTemplate:
+    """Create a template without committing."""
     profile = get_or_create_profile(db, user)
     template = WorkoutTemplate(
         user_id=user.id,
@@ -131,11 +133,18 @@ def create_template(db: Session, user: User, payload: WorkoutTemplateIn, created
     db.add(template)
     db.flush()
     _replace_exercises(db, template, payload, profile)
+    db.flush()
+    return template
+
+
+def create_template(db: Session, user: User, payload: WorkoutTemplateIn, created_from: str = "manual") -> dict:
+    template = add_template(db, user, payload, created_from)
     db.commit()
     return get_template(db, user, template.id)
 
 
-def update_template(db: Session, user: User, template_id: int, payload: WorkoutTemplateIn) -> dict:
+def change_template(db: Session, user: User, template_id: int, payload: WorkoutTemplateIn) -> None:
+    """Update a template without committing."""
     profile = get_or_create_profile(db, user)
     template = _load_template(db, template_id)
     if not template or template.user_id != user.id:
@@ -146,8 +155,19 @@ def update_template(db: Session, user: User, template_id: int, payload: WorkoutT
         template.estimated_duration_minutes = payload.estimated_duration_minutes
     if payload.exercises is not None:
         _replace_exercises(db, template, payload, profile)
+
+
+def update_template(db: Session, user: User, template_id: int, payload: WorkoutTemplateIn) -> dict:
+    change_template(db, user, template_id, payload)
     db.commit()
-    return get_template(db, user, template.id)
+    return get_template(db, user, template_id)
+
+
+def forget_replaced_days(db: Session, template_id: int) -> None:
+    """The program days that used this template are gone, and SQLite can give its id to a new template."""
+    mine = PlannedWorkout.replaces_template_id == template_id
+    db.execute(delete(PlannedWorkout).where(mine, PlannedWorkout.template_id.is_(None)))
+    db.execute(update(PlannedWorkout).where(mine).values(replaces_template_id=None, replaces_date=None))
 
 
 def delete_template(db: Session, user: User, template_id: int) -> None:
@@ -159,6 +179,8 @@ def delete_template(db: Session, user: User, template_id: int) -> None:
     db.execute(
         delete(ProgramWorkout).where(ProgramWorkout.template_id == template_id)
     )
+
+    forget_replaced_days(db, template_id)
 
     # Preserve workout history while removing the template reference.
     db.query(WorkoutSession).filter(

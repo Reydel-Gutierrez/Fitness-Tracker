@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.analytics.calculations import epley_1rm, set_volume
-from app.lib.time import utcnow
+from app.lib.time import profile_today, utcnow
 from app.lib.units import pace_sec_per_km
 from app.models.checkin import ProgressionRecommendation
 from app.models.exercise import Exercise
@@ -16,6 +16,7 @@ from app.models.workout import WorkoutTemplate
 from app.progression.engine import recommend_strength
 from app.schemas.session import CardioIn, PerformedSetIn, SessionCreateIn
 from app.services.exercise_seed import serialize_exercise
+from app.services.schedule_service import Planned, follow_session, planned_between, planned_session, session_for
 from app.services.units_service import from_kg, get_or_create_profile, to_kg
 from app.services.workout_service import _load_template
 
@@ -253,7 +254,8 @@ def _clone_from_template(db: Session, session: WorkoutSession, template: Workout
                         target_rpe=s.target_rpe,
                         rest_seconds=s.rest_seconds if s.rest_seconds is not None else item.rest_seconds,
                         target_weight_kg=s.target_weight_kg,
-                        weight_kg=s.target_weight_kg,
+                        weight_kg=None if etype == "bodyweight" else s.target_weight_kg,
+                        added_weight_kg=s.target_weight_kg if etype == "bodyweight" else None,
                         reps=s.target_reps,
                     )
                 )
@@ -281,7 +283,7 @@ def start_session(db: Session, user: User, payload: SessionCreateIn) -> dict:
         template_id=payload.template_id,
         program_id=payload.program_id,
         name=name,
-        scheduled_date=payload.scheduled_date or date.today(),
+        scheduled_date=payload.scheduled_date or profile_today(user.profile),
         started_at=utcnow(),
         status="in_progress",
         source=payload.source or ("quick" if not payload.template_id else "scheduled"),
@@ -569,23 +571,7 @@ class CompletedExercise:
     notes: str | None = None
 
 
-def log_completed_session(
-    db: Session,
-    user: User,
-    *,
-    name: str,
-    day: date,
-    zone: tzinfo,
-    exercises: list[CompletedExercise],
-    duration: timedelta | None = None,
-    notes: str | None = None,
-) -> dict:
-    """Save a workout that already happened, in one step.
-
-    The duration is what the caller says, or unknown. It is never the time spent entering it.
-    """
-    from app.services.program_service import active_program
-
+def _check_performed(exercises: list[CompletedExercise]) -> None:
     for item in exercises:
         is_cardio = item.exercise.exercise_type in {"cardio", "timed", "distance"}
         if is_cardio and (item.sets or not (item.duration_seconds or item.distance_m)):
@@ -593,35 +579,8 @@ def log_completed_session(
         if not is_cardio and not item.sets:
             raise HTTPException(400, f"{item.exercise.name} needs at least one set")
 
-    # A workout from an earlier day has no known finish time, so it is placed at noon.
-    now = utcnow()
-    is_today = day == now.astimezone(zone).date()
-    finished = now if is_today else datetime.combine(day, time(12), tzinfo=zone).astimezone(timezone.utc)
 
-    # Link the planned workout of the same name, so the calendar does not show it as missed.
-    program = active_program(db, user)
-    planned = next(
-        (
-            w
-            for w in (program["workouts"] if program else [])
-            if w["weekday"] == day.weekday()
-            and name.casefold() in {((w.get("template") or {}).get("name") or "").casefold(), (w.get("name_override") or "").casefold()}
-        ),
-        None,
-    )
-    session = WorkoutSession(
-        user_id=user.id,
-        template_id=planned["template_id"] if planned else None,
-        program_id=program["id"] if planned else None,
-        name=name,
-        scheduled_date=day,
-        started_at=finished - duration if duration else finished,
-        completed_at=finished,
-        status="completed",
-        source="scheduled" if planned else "quick",
-        notes=notes,
-        duration_seconds=int(duration.total_seconds()) if duration else None,
-    )
+def _add_performed(session: WorkoutSession, exercises: list[CompletedExercise], finished: datetime) -> None:
     for position, item in enumerate(exercises):
         performed = PerformedExercise(
             exercise_id=item.exercise.id, original_exercise_id=item.exercise.id, position=position, notes=item.notes
@@ -650,9 +609,137 @@ def log_completed_session(
                 completed=True,
             )
         session.exercises.append(performed)
+
+
+def _finished_at(day: date, zone: tzinfo) -> datetime:
+    """A workout from an earlier day has no known finish time, so it is placed at noon."""
+    now = utcnow()
+    if day == now.astimezone(zone).date():
+        return now
+    return datetime.combine(day, time(12), tzinfo=zone).astimezone(timezone.utc)
+
+
+def _set_duration(session: WorkoutSession, duration: timedelta | None) -> None:
+    session.started_at = session.completed_at - duration if duration else session.completed_at
+    session.duration_seconds = int(duration.total_seconds()) if duration else None
+
+
+def _has_results(session: WorkoutSession) -> bool:
+    return any(s.completed for ex in session.exercises for s in ex.sets) or any(
+        ex.cardio and ex.cardio.completed for ex in session.exercises
+    )
+
+
+def log_completed_session(
+    db: Session,
+    user: User,
+    *,
+    name: str,
+    day: date,
+    zone: tzinfo,
+    exercises: list[CompletedExercise],
+    duration: timedelta | None = None,
+    notes: str | None = None,
+    planned: Planned | None = None,
+) -> dict:
+    """Save a workout that already happened, in one step.
+
+    The duration is what the caller says, or unknown. It is never the time spent entering it.
+    """
+    _check_performed(exercises)
+    if planned:
+        started = planned_session(db, user, planned)
+        if started and started.status == "completed":
+            raise HTTPException(400, f"{planned.name} on {planned.date} is already completed (workout {started.id})")
+        if started and _has_results(started):
+            raise HTTPException(
+                400,
+                f"{planned.name} was started in the app and already has finished sets (workout {started.id}). "
+                "The user can finish it there",
+            )
+        if started:
+            db.delete(started)
+    else:
+        # Link the planned workout of the same name, so the calendar does not show it as missed.
+        planned = next((p for p in planned_between(db, user, day, day) if p.name.casefold() == name.casefold()), None)
+    session = WorkoutSession(
+        user_id=user.id,
+        template_id=planned.template_id if planned else None,
+        program_id=planned.program_id if planned else None,
+        name=name,
+        scheduled_date=day,
+        completed_at=_finished_at(day, zone),
+        status="completed",
+        source="scheduled" if planned else "quick",
+        notes=notes,
+    )
+    _set_duration(session, duration)
+    _add_performed(session, exercises, session.completed_at)
+    if planned and planned.date != day:
+        follow_session(db, user, planned, session, day)
     db.add(session)
     db.commit()
     return get_session(db, user, session.id)
+
+
+def _own_session(db: Session, user: User, session_id: int) -> WorkoutSession:
+    session = db.scalars(_session_query(db).where(WorkoutSession.id == session_id)).first()
+    if not session or session.user_id != user.id:
+        raise HTTPException(404, "Session not found")
+    return session
+
+
+def update_completed_session(
+    db: Session,
+    user: User,
+    session_id: int,
+    *,
+    zone: tzinfo,
+    name: str | None = None,
+    day: date | None = None,
+    exercises: list[CompletedExercise] | None = None,
+    duration: timedelta | None = None,
+    notes: str | None = None,
+) -> dict:
+    """Correct a finished workout. What is None stays as it is, and a list of exercises replaces them all."""
+    session = _own_session(db, user, session_id)
+    if session.status != "completed":
+        raise HTTPException(400, "That workout is not finished. The user can finish it in the app, or it can be deleted")
+    if exercises is not None:
+        _check_performed(exercises)
+    if name:
+        session.name = name
+    if notes is not None:
+        session.notes = notes or None
+    if day and day != session.scheduled_date:
+        old = session.scheduled_date
+        planned = next((p for p in planned_between(db, user, old, old) if session_for(p, [session])), None)
+        if planned:
+            follow_session(db, user, planned, session, day)
+        length = timedelta(seconds=session.duration_seconds) if session.duration_seconds else None
+        session.scheduled_date = day
+        session.completed_at = _finished_at(day, zone)
+        _set_duration(session, length)
+    if duration:
+        _set_duration(session, duration)
+    if exercises is not None:
+        session.exercises.clear()
+        _add_performed(session, exercises, session.completed_at)
+        # Suggestions that came from the old numbers no longer hold.
+        db.query(ProgressionRecommendation).filter(
+            ProgressionRecommendation.session_id == session.id, ProgressionRecommendation.status == "pending"
+        ).delete(synchronize_session=False)
+    db.commit()
+    return get_session(db, user, session.id)
+
+
+def delete_session(db: Session, user: User, session_id: int) -> None:
+    session = _own_session(db, user, session_id)
+    db.query(ProgressionRecommendation).filter(ProgressionRecommendation.session_id == session.id).delete(
+        synchronize_session=False
+    )
+    db.delete(session)
+    db.commit()
 
 
 def active_session(db: Session, user: User) -> dict | None:
@@ -662,52 +749,6 @@ def active_session(db: Session, user: User) -> dict | None:
     if not session:
         return None
     return serialize_session(db, user, session)
-
-
-def calendar_items(db: Session, user: User, start: date, end: date) -> list[dict]:
-    sessions = db.scalars(
-        select(WorkoutSession).where(
-            WorkoutSession.user_id == user.id,
-            WorkoutSession.scheduled_date >= start,
-            WorkoutSession.scheduled_date <= end,
-        )
-    ).all()
-    from app.services.program_service import active_program
-
-    program = active_program(db, user)
-    scheduled = []
-    if program:
-        cur = start
-        while cur <= end:
-            for w in program["workouts"]:
-                if w["weekday"] == cur.weekday():
-                    existing = next((s for s in sessions if s.scheduled_date == cur and s.template_id == w["template_id"]), None)
-                    status = existing.status if existing else ("missed" if cur < date.today() else "scheduled")
-                    scheduled.append(
-                        {
-                            "date": cur.isoformat(),
-                            "name": (w.get("template") or {}).get("name") or w.get("name_override") or "Workout",
-                            "status": status,
-                            "session_id": existing.id if existing else None,
-                            "template_id": w["template_id"],
-                            "kind": "scheduled" if not existing else existing.status,
-                        }
-                    )
-            cur += timedelta(days=1)
-    extras = []
-    for s in sessions:
-        if not any(x.get("session_id") == s.id for x in scheduled):
-            extras.append(
-                {
-                    "date": s.scheduled_date.isoformat(),
-                    "name": s.name,
-                    "status": s.status,
-                    "session_id": s.id,
-                    "template_id": s.template_id,
-                    "kind": "unscheduled" if s.source in {"quick", "extra"} else s.status,
-                }
-            )
-    return scheduled + extras
 
 
 def respond_recommendation(db: Session, user: User, rec_id: int, status: str) -> dict:

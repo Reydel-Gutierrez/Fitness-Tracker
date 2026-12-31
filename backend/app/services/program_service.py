@@ -1,9 +1,8 @@
-from datetime import date
-
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.lib.time import profile_today
 from app.models.program import Program, ProgramWorkout
 from app.models.session import WorkoutSession
 from app.models.user import User
@@ -17,7 +16,7 @@ from app.schemas.training import (
     WorkoutTemplateIn,
 )
 from app.services.units_service import get_or_create_profile
-from app.services.workout_service import create_template, get_template, serialize_template, _load_template
+from app.services.workout_service import create_template, forget_replaced_days, get_template, serialize_template, _load_template
 
 
 def serialize_program(program: Program, profile) -> dict:
@@ -91,7 +90,7 @@ def create_program(db: Session, user: User, payload: ProgramIn, generated: bool 
         notes=payload.notes,
         is_active=True if payload.is_active is None else payload.is_active,
         generated=generated,
-        start_date=date.today(),
+        start_date=profile_today(user.profile),
     )
     db.add(program)
     db.flush()
@@ -151,6 +150,7 @@ def delete_program(db: Session, user: User, program_id: int) -> None:
         ).first()
         if still_used:
             continue
+        forget_replaced_days(db, tid)
         db.query(WorkoutSession).filter(WorkoutSession.template_id == tid).update(
             {"template_id": None}, synchronize_session=False
         )

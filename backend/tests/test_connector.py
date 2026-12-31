@@ -1,65 +1,26 @@
 import json
-from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
+from datetime import timedelta
 
 import pytest
-from sqlalchemy.orm import sessionmaker
 
-from app.connector import tools
 from app.models.connector import ConnectorKey
 from app.models.exercise import Exercise
+from conftest import Muse, register
 
-ZONE = "Pacific/Kiritimati"  # UTC+14, so its date is usually not the server's date.
 READ_TOOLS = {
     "get_overview", "get_weekly_report", "get_progress", "get_day", "list_workouts", "get_workout", "search_exercises",
+    "list_schedule", "get_scheduled_workout", "get_weekly_program", "list_templates", "get_template", "list_goals",
 }
-ADD_TOOLS = {"log_meal", "log_body_measurement", "log_weekly_checkin", "log_workout"}
-
-
-class Muse:
-    def __init__(self, client, key):
-        self.client = client
-        self.headers = {"Authorization": f"Bearer {key}", "Accept": "application/json, text/event-stream"}
-
-    def rpc(self, method, params=None):
-        body = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}
-        return self.client.post("/mcp", json=body, headers=self.headers)
-
-    def call(self, tool, /, **args):
-        res = self.rpc("tools/call", {"name": tool, "arguments": args})
-        assert res.status_code == 200, res.text
-        result = res.json()["result"]
-        text = result["content"][0]["text"] if result["content"] else ""
-        if result["isError"]:
-            return text
-        data = result.get("structuredContent", {})
-        return data["result"] if set(data) == {"result"} else data or json.loads(text)
-
-
-@pytest.fixture()
-def account(client, db, monkeypatch):
-    monkeypatch.setattr(tools, "session_factory", sessionmaker(bind=db.get_bind(), autoflush=False, expire_on_commit=False))
-    for name, kind in [("Barbell Squat", "strength"), ("Front Barbell Squat", "strength"), ("Pullups", "bodyweight"), ("Rowing", "cardio")]:
-        db.add(Exercise(name=name, source="seed", source_id=name, exercise_type=kind, primary_muscles=["legs"]))
-    db.commit()
-    return _register(client, "muse@example.com")
-
-
-def _register(client, email):
-    res = client.post("/api/auth/register", json={"email": email, "password": "password123", "name": "M"})
-    headers = {"Authorization": f"Bearer {res.json()['access_token']}"}
-    key = client.post("/api/connector-keys", json={"name": "Muse", "timezone": ZONE}, headers=headers).json()
-    return headers, key
-
-
-@pytest.fixture()
-def muse(client, account):
-    return Muse(client, account[1]["key"])
-
-
-@pytest.fixture()
-def today():
-    return datetime.now(ZoneInfo(ZONE)).date()
+ADD_TOOLS = {
+    "log_meal", "log_body_measurement", "log_weekly_checkin", "log_workout", "create_scheduled_workout",
+    "complete_scheduled_workout", "create_template", "create_goal", "create_exercise",
+}
+CHANGE_TOOLS = {
+    "update_scheduled_workout", "move_scheduled_workout", "cancel_scheduled_workout", "set_weekly_program",
+    "update_template", "delete_template", "update_workout", "delete_workout", "update_meal", "delete_meal",
+    "update_measurement", "delete_measurement", "update_weekly_checkin", "update_nutrition_target", "update_goal",
+    "delete_goal", "update_settings",
+}
 
 
 def test_key_is_shown_once_and_stored_hashed(client, db, account):
@@ -85,7 +46,7 @@ def test_removed_key_stops_working(client, account, muse):
     headers, created = account
     assert muse.rpc("tools/list").status_code == 200
     assert client.get("/api/connector-keys", headers=headers).json()[0]["last_used_at"]
-    other, _ = _register(client, "other@example.com")
+    other, _ = register(client, "other@example.com")
     assert client.delete(f"/api/connector-keys/{created['id']}", headers=other).status_code == 404
     assert client.delete(f"/api/connector-keys/{created['id']}", headers=headers).status_code == 200
     assert muse.rpc("tools/list").status_code == 401
@@ -96,11 +57,11 @@ def test_unknown_time_zone_is_refused(client, account):
     assert res.status_code == 400
 
 
-def test_tools_only_read_or_add(muse):
+def test_tools_say_whether_they_change_data(muse):
     listed = {t["name"]: t["annotations"] for t in muse.rpc("tools/list").json()["result"]["tools"]}
-    assert set(listed) == READ_TOOLS | ADD_TOOLS
+    assert set(listed) == READ_TOOLS | ADD_TOOLS | CHANGE_TOOLS
     assert {n for n, a in listed.items() if a["readOnlyHint"]} == READ_TOOLS
-    assert not any(listed[n]["destructiveHint"] for n in ADD_TOOLS)
+    assert {n for n, a in listed.items() if a.get("destructiveHint")} == CHANGE_TOOLS
 
 
 def test_entries_use_the_users_date(client, account, muse, today):
@@ -180,7 +141,7 @@ def test_bad_workout_logs_nothing(muse):
 
 def test_one_account_cannot_read_another(client, muse):
     workout = muse.call("log_workout", name="A", exercises=[{"exercise": "Pullups", "sets": [{"reps": 8}]}])
-    _, key = _register(client, "other@example.com")
+    _, key = register(client, "other@example.com")
     other = Muse(client, key["key"])
     assert "not found" in other.call("get_workout", workout_id=workout["id"])
     assert other.call("list_workouts") == []

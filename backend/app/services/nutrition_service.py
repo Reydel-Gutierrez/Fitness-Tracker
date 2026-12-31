@@ -4,6 +4,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.lib.time import profile_today
 from app.models.nutrition import Food, NutritionEntry, NutritionTarget
 from app.models.user import User
 from app.schemas.nutrition import FoodIn, NutritionEntryIn, NutritionTargetIn
@@ -100,7 +101,7 @@ def create_food(db: Session, user: User, payload: FoodIn) -> dict:
 
 
 def log_entry(db: Session, user: User, payload: NutritionEntryIn) -> dict:
-    day = payload.logged_on or date.today()
+    day = payload.logged_on or profile_today(user.profile)
     name = payload.name
     calories = payload.calories
     protein = payload.protein_g
@@ -163,6 +164,8 @@ def update_entry(db: Session, user: User, entry_id: int, payload: NutritionEntry
     entry = db.get(NutritionEntry, entry_id)
     if not entry or entry.user_id != user.id:
         raise HTTPException(404, "Entry not found")
+    if payload.logged_on:
+        entry.logged_on = payload.logged_on
     if payload.name:
         entry.name = payload.name
     if payload.meal:
