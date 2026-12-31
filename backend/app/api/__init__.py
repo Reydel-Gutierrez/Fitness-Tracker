@@ -2,6 +2,7 @@ from app.api.analytics import export_router, router as analytics_router
 from app.api.auth import router as auth_router
 from app.api.body import router as body_router
 from app.api.checkins import reports_router, router as checkins_router
+from app.api.connector import router as connector_router
 from app.api.exercises import router as exercises_router
 from app.api.goals import router as goals_router
 from app.api.nutrition import router as nutrition_router
@@ -24,4 +25,5 @@ __all__ = [
     "reports_router",
     "analytics_router",
     "export_router",
+    "connector_router",
 ]

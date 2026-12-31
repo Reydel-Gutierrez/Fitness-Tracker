@@ -15,5 +15,6 @@ Core tables:
 - `foods`, `nutrition_entries`, `nutrition_targets`
 - `weekly_checkins`, `weekly_reports`
 - `progression_recommendations` — suggestions only; never auto-applied
+- `connector_keys` — keys for outside assistants. Only a SHA-256 hash is stored, and a key opens `/mcp` and nothing else.
 
 Indexes exist on user + date fields used by history and analytics.

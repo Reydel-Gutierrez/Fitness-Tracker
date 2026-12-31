@@ -1,4 +1,5 @@
-from datetime import date, datetime, timedelta
+from dataclasses import dataclass, field
+from datetime import date, datetime, time, timedelta, timezone, tzinfo
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -513,8 +514,6 @@ def finish_session(db: Session, user: User, session_id: int, notes: str | None =
     if session.started_at:
         start = session.started_at
         if start.tzinfo is None:
-            from datetime import timezone
-
             start = start.replace(tzinfo=timezone.utc)
         session.duration_seconds = int((utcnow() - start).total_seconds())
     profile = get_or_create_profile(db, user)
@@ -549,6 +548,111 @@ def finish_session(db: Session, user: User, session_id: int, notes: str | None =
             )
     db.commit()
     return get_session(db, user, session_id)
+
+
+@dataclass
+class CompletedSet:
+    reps: int
+    weight_kg: float | None = None
+    rpe: float | None = None
+    set_type: str = "working"
+
+
+@dataclass
+class CompletedExercise:
+    exercise: Exercise
+    sets: list[CompletedSet] = field(default_factory=list)
+    duration_seconds: int | None = None
+    distance_m: float | None = None
+    calories: float | None = None
+    avg_hr: int | None = None
+    notes: str | None = None
+
+
+def log_completed_session(
+    db: Session,
+    user: User,
+    *,
+    name: str,
+    day: date,
+    zone: tzinfo,
+    exercises: list[CompletedExercise],
+    duration: timedelta | None = None,
+    notes: str | None = None,
+) -> dict:
+    """Save a workout that already happened, in one step.
+
+    The duration is what the caller says, or unknown. It is never the time spent entering it.
+    """
+    from app.services.program_service import active_program
+
+    for item in exercises:
+        is_cardio = item.exercise.exercise_type in {"cardio", "timed", "distance"}
+        if is_cardio and (item.sets or not (item.duration_seconds or item.distance_m)):
+            raise HTTPException(400, f"{item.exercise.name} needs a duration or distance, not sets")
+        if not is_cardio and not item.sets:
+            raise HTTPException(400, f"{item.exercise.name} needs at least one set")
+
+    # A workout from an earlier day has no known finish time, so it is placed at noon.
+    now = utcnow()
+    is_today = day == now.astimezone(zone).date()
+    finished = now if is_today else datetime.combine(day, time(12), tzinfo=zone).astimezone(timezone.utc)
+
+    # Link the planned workout of the same name, so the calendar does not show it as missed.
+    program = active_program(db, user)
+    planned = next(
+        (
+            w
+            for w in (program["workouts"] if program else [])
+            if w["weekday"] == day.weekday()
+            and name.casefold() in {((w.get("template") or {}).get("name") or "").casefold(), (w.get("name_override") or "").casefold()}
+        ),
+        None,
+    )
+    session = WorkoutSession(
+        user_id=user.id,
+        template_id=planned["template_id"] if planned else None,
+        program_id=program["id"] if planned else None,
+        name=name,
+        scheduled_date=day,
+        started_at=finished - duration if duration else finished,
+        completed_at=finished,
+        status="completed",
+        source="scheduled" if planned else "quick",
+        notes=notes,
+        duration_seconds=int(duration.total_seconds()) if duration else None,
+    )
+    for position, item in enumerate(exercises):
+        performed = PerformedExercise(
+            exercise_id=item.exercise.id, original_exercise_id=item.exercise.id, position=position, notes=item.notes
+        )
+        if item.sets:
+            bodyweight = item.exercise.exercise_type == "bodyweight"
+            for number, done in enumerate(item.sets, start=1):
+                performed.sets.append(
+                    PerformedSet(
+                        set_number=number,
+                        set_type=done.set_type,
+                        weight_kg=None if bodyweight else done.weight_kg,
+                        added_weight_kg=done.weight_kg if bodyweight else None,
+                        reps=done.reps,
+                        rpe=done.rpe,
+                        completed=True,
+                        completed_at=finished,
+                    )
+                )
+        else:
+            performed.cardio = CardioPerformance(
+                duration_seconds=item.duration_seconds,
+                distance_m=item.distance_m,
+                calories=item.calories,
+                avg_hr=item.avg_hr,
+                completed=True,
+            )
+        session.exercises.append(performed)
+    db.add(session)
+    db.commit()
+    return get_session(db, user, session.id)
 
 
 def active_session(db: Session, user: User) -> dict | None:

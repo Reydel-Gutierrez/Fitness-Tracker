@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { Button, Card, Field, Page, PageHeader, SectionTitle, Select } from '@/components/ui'
+import { ConnectorCard } from '@/features/connector/ConnectorCard'
 import { useAuth } from '@/hooks/useAuth'
 import { api, getToken } from '@/lib/api'
 import { WEEKDAYS_FULL } from '@/lib/utils'
@@ -71,6 +72,7 @@ export function SettingsPage() {
             {saved && <span role="status" className="text-sm text-muted">Saved</span>}
           </div>
         </Card>
+        <ConnectorCard />
         <Card>
           <SectionTitle>Export your data</SectionTitle>
           <div className="grid gap-2 sm:grid-cols-2">

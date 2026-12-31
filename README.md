@@ -138,6 +138,11 @@ If `cloudflared` is already running, add a public hostname whose service is
 `http://localhost:8080` (or the Pi's LAN IP). Do not put tunnel credentials in
 this repo. The app works on the LAN without Cloudflare.
 
+## Muse
+
+Meta's Muse can read reports and add entries through the connector at `/mcp`,
+using a key from Settings. See `docs/MUSE.md`.
+
 ## Testing
 
 ```

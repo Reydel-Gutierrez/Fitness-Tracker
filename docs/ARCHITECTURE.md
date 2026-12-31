@@ -18,4 +18,8 @@ Gym Mode persists every completed set immediately via `PATCH /api/sessions/{id}/
 Active session state is stored on the server (`status=in_progress`), so a refresh
 reloads the workout. Rest timers use `Date.now()` end timestamps in `localStorage`.
 
+Assistants such as Muse use the MCP server at `/mcp` (`backend/app/connector`). It runs
+in the same process, checks a connector key, and calls the same services as the API.
+Its tools only read or add.
+
 Units: stored metric (kg/cm) internally; displayed using the profile unit preference.

@@ -1,3 +1,6 @@
+import re
+from difflib import SequenceMatcher
+
 from fastapi import HTTPException
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
@@ -55,6 +58,21 @@ def list_exercises(
             continue
         out.append(serialize_exercise(row, compact=compact))
     return out
+
+
+def find_exercises(db: Session, user: User, name: str, limit: int = 20) -> list[Exercise]:
+    """Best name matches first. An exact match, ignoring case, is always the first result."""
+    wanted = " ".join(name.casefold().split())
+    words = set(re.findall(r"\w+", wanted))
+    scored = []
+    for row in db.scalars(select(Exercise).where(_visible(user.id), Exercise.is_archived.is_(False))).all():
+        candidate = " ".join(row.name.casefold().split())
+        shared = len(words & set(re.findall(r"\w+", candidate))) / len(words) if words else 0
+        score = 3.0 if candidate == wanted else shared + SequenceMatcher(None, wanted, candidate).ratio()
+        if score >= 0.7:
+            scored.append((score, row.name, row))
+    scored.sort(key=lambda item: (-item[0], item[1]))
+    return [row for _, _, row in scored[:limit]]
 
 
 def list_recent_exercises(db: Session, user: User, limit: int = 12) -> list[dict]:
